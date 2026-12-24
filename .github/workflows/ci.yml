@@ -43,4 +43,7 @@ jobs:
           output=$(docker run --rm xbftw-bot node dist/index.js 2>&1 || true)
           echo "$output"
           grep -q "Invalid environment" <<< "$output"
-      - run: docker run --rm xbftw-bot node_modules/.bin/prisma --version
+      # The Compose file, the database and the migrations work together.
+      - run: |
+          sed "s/^POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=$(openssl rand -hex 12)/" .env.example > .env
+          docker compose run --rm bot node_modules/.bin/prisma migrate deploy

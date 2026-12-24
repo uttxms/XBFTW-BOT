@@ -1,6 +1,8 @@
 generator client {
-  provider = "prisma-client"
-  output   = "../src/generated/prisma"
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  // Otherwise Prisma guesses from tsconfig.json, which is not there yet in a Docker build.
+  importFileExtension = "js"
 }
 
 datasource db {
