@@ -24,9 +24,21 @@ const INVITE = /(?:discord\.gg|discord(?:app)?\.com\/invite)\/[\w-]+/i;
 /** Finds floods, repeats, mass mentions and invites. Keeps message ids in memory for one window only. */
 export class SpamDetector {
   private readonly recent = new Map<string, Sent[]>();
+  /** Senders of a flood that was just caught, and until when the rest of it counts as the same flood. */
+  private readonly flooding = new Map<string, number>();
 
-  /** Returns why a message is spam and which messages belong to it, or null. */
+  /**
+   * Returns why a message is spam and which messages belong to it, or null. `first` is false for messages that
+   * trail behind a flood that was already caught: they should go too, but not lead to a second action.
+   */
   inspect(input: SpamInput, rules: AntiSpam, now = Date.now()) {
+    if ((this.flooding.get(input.sender) ?? 0) > now) {
+      return {
+        reason: 'Rest of a flood',
+        first: false,
+        messages: [{ id: input.id, channelId: input.channelId }],
+      };
+    }
     const windowStart = now - rules.windowSeconds * 1000;
     const history = (this.recent.get(input.sender) ?? []).filter((sent) => sent.at > windowStart);
     const current: Sent = {
@@ -47,9 +59,11 @@ export class SpamDetector {
       return this.caught(input.sender, 'Posted a server invite', [current]);
     }
     if (repeats.length >= rules.maxDuplicates) {
+      this.flooding.set(input.sender, now + rules.windowSeconds * 1000);
       return this.caught(input.sender, `Sent the same message ${repeats.length} times`, repeats);
     }
     if (history.length >= rules.maxMessages) {
+      this.flooding.set(input.sender, now + rules.windowSeconds * 1000);
       const reason = `Sent ${history.length} messages in ${rules.windowSeconds} seconds`;
       return this.caught(input.sender, reason, history);
     }
@@ -59,13 +73,14 @@ export class SpamDetector {
   private caught(sender: string, reason: string, messages: Sent[]) {
     // Start counting afresh, so one burst leads to one action.
     this.recent.delete(sender);
-    return { reason, messages: messages.map(({ id, channelId }) => ({ id, channelId })) };
+    return { reason, first: true, messages: messages.map(({ id, channelId }) => ({ id, channelId })) };
   }
 
   private sweep(now: number): void {
     for (const [sender, history] of this.recent) {
       if ((history.at(-1)?.at ?? 0) < now - 60_000) this.recent.delete(sender);
     }
+    for (const [sender, until] of this.flooding) if (until <= now) this.flooding.delete(sender);
   }
 }
 

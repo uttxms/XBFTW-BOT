@@ -140,7 +140,8 @@ export class OnboardingService implements PipelineHandler {
     const roles = this.settings
       .get(member.guild.id)
       .onboarding.defaultRoleIds.filter((id) => member.guild.roles.cache.get(id)?.editable);
-    if (roles.length > 0) await member.roles.add(roles, 'Default roles');
+    // One request per role, because a list would overwrite roles that someone else gives at the same time.
+    for (const id of roles) await member.roles.add(id, 'Default roles');
   }
 
   private async greet(

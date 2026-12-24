@@ -61,13 +61,15 @@ export class Guardian implements PipelineHandler {
     );
     if (!found) return;
 
-    this.pipeline.publish({
-      type: 'moderation.spam',
-      guildId: message.guildId,
-      userId: message.author.id,
-      channelId: message.channelId,
-      data: { reason: found.reason, action: antiSpam.action, messages: found.messages.length },
-    });
+    if (found.first) {
+      this.pipeline.publish({
+        type: 'moderation.spam',
+        guildId: message.guildId,
+        userId: message.author.id,
+        channelId: message.channelId,
+        data: { reason: found.reason, action: antiSpam.action, messages: found.messages.length },
+      });
+    }
     const removals = found.messages.map(async ({ id, channelId }) => {
       const channel = message.guild.channels.cache.get(channelId) ?? message.channel;
       if (channel.isTextBased()) await channel.messages.delete(id);
@@ -76,7 +78,7 @@ export class Guardian implements PipelineHandler {
       if (result.status === 'rejected')
         this.logger.debug({ err: result.reason as unknown }, 'Spam message was not deleted');
     }
-    if (antiSpam.action === 'delete') return;
+    if (!found.first || antiSpam.action === 'delete') return;
     try {
       await this.moderation.act({
         guild: message.guild,

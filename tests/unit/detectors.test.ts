@@ -13,14 +13,15 @@ const message = (content: string, mentions = 0, sender = 'u') => ({
 });
 
 describe('spam', () => {
-  it('catches a flood and then starts afresh', () => {
+  it('catches a flood once, takes its tail along, and then starts afresh', () => {
     const detector = new SpamDetector();
     const results = Array.from({ length: 8 }, (_, i) =>
       detector.inspect(message(`text ${i}`), antiSpam, i * 100),
     );
     expect(results.slice(0, 6)).toEqual(Array(6).fill(null));
     expect(results[6]?.messages).toHaveLength(7);
-    expect(results[7]).toBeNull();
+    expect(results[7]).toMatchObject({ first: false, messages: [{}] });
+    expect(detector.inspect(message('calm again'), antiSpam, 600 + antiSpam.windowSeconds * 1000)).toBeNull();
   });
 
   it('allows the same number of messages at a normal pace', () => {

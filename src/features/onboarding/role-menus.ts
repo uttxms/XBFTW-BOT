@@ -105,8 +105,10 @@ export class RoleMenuService {
     });
     // Checked again on use, because a role can gain permissions after it was added to the menu.
     for (const id of add) assertSelfAssignable(member.guild, member.guild.roles.cache.get(id)!);
-    if (remove.length > 0) await member.roles.remove(remove, `Role menu ${menu.title}`);
-    if (add.length > 0) await member.roles.add(add, `Role menu ${menu.title}`);
+    // One request per role. discord.js turns a list into "set all roles" from its own copy of the member,
+    // which is a moment behind and would bring back a role that was just removed.
+    for (const id of remove) await member.roles.remove(id, `Role menu ${menu.title}`);
+    for (const id of add) await member.roles.add(id, `Role menu ${menu.title}`);
     if (add.length > 0) await this.onboarding.rolesSelected(member);
     return { add, remove };
   }
