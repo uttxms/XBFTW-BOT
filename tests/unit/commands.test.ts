@@ -5,21 +5,11 @@ import {
   type RESTPostAPIChatInputApplicationCommandsJSONBody,
 } from 'discord.js';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { AccessControl } from '../../src/core/access.js';
-import { Cooldowns } from '../../src/core/cooldowns.js';
 import { toCsv } from '../../src/core/csv.js';
 import { BOT_PERMISSIONS } from '../../src/core/client.js';
-import { isGatewayEvent } from '../../src/core/event.js';
-import { loadDefinitions } from '../../src/core/loader.js';
 import { CommandRegistry } from '../../src/core/registry.js';
-import { renderCommandHelp, renderHelp, usableCommands } from '../../src/features/help/view.js';
 import { renderTemplate } from '../../src/features/onboarding/onboarding-service.js';
 import { resolveSelection } from '../../src/features/onboarding/role-menus.js';
-
-const access = new AccessControl(new Set(['owner']));
-const member = { userId: 'someone', permissions: new PermissionsBitField(['SendMessages']) };
-const moderator = { userId: 'mod', permissions: new PermissionsBitField(['ModerateMembers']) };
-const owner = { userId: 'owner', permissions: new PermissionsBitField(['Administrator']) };
 
 let registry: CommandRegistry;
 beforeAll(async () => {
@@ -63,41 +53,6 @@ describe('registration', () => {
     const readme = await readFile('README.md', 'utf8');
     expect(readme).toContain(`permissions=${PermissionsBitField.resolve(BOT_PERMISSIONS)}&`);
   });
-
-  it('loads every gateway event', async () => {
-    const events = await loadDefinitions((file) => file.startsWith('events/'), isGatewayEvent);
-    expect(events.length).toBeGreaterThan(50);
-    expect(new Set(events.map(({ name }) => name)).size).toBe(events.length);
-  });
-});
-
-describe('access', () => {
-  it('shows people only what they can use', () => {
-    const names = (viewer: typeof member) =>
-      usableCommands({ access, registry }, viewer).map((command) => command.data.name);
-    expect(names(member)).toContain('help');
-    expect(names(member)).not.toContain('warn');
-    expect(names(moderator)).toContain('warn');
-    expect(names(moderator)).not.toContain('ban');
-    expect(names(owner)).toContain('owner');
-    expect(names({ ...owner, userId: 'other admin' })).not.toContain('owner');
-  });
-
-  it('pages through help and never offers a page that does not exist', () => {
-    const page = renderHelp({ access, registry }, owner, 'moderation', 99);
-    expect(page.embeds[0]?.data.footer?.text).toMatch(/Page (\d+) of \1/);
-    expect(renderHelp({ access, registry }, member, 'owner', 0).embeds[0]?.data.title).toBe(
-      'Commands you can use',
-    );
-    expect(() => renderCommandHelp({ access, registry }, member, 'ban')).toThrow(/no such command/);
-  });
-
-  it('enforces cooldowns', () => {
-    const cooldowns = new Cooldowns();
-    expect(cooldowns.take('u:ping', 3, 0)).toBe(0);
-    expect(cooldowns.take('u:ping', 3, 1_000)).toBe(2);
-    expect(cooldowns.take('u:ping', 3, 3_000)).toBe(0);
-  });
 });
 
 describe('text output', () => {
@@ -113,19 +68,9 @@ describe('text output', () => {
 });
 
 describe('role menus', () => {
-  const offered = ['a', 'b', 'c'];
-  it('toggles with buttons', () => {
-    const mode = { toggle: true, exclusive: false };
-    expect(resolveSelection(offered, new Set(['a']), ['b'], mode)).toEqual({ add: ['b'], remove: [] });
-    expect(resolveSelection(offered, new Set(['a']), ['a'], mode)).toEqual({ add: [], remove: ['a'] });
-  });
-  it('swaps in a menu that allows one role', () => {
-    const mode = { toggle: true, exclusive: true };
-    expect(resolveSelection(offered, new Set(['a']), ['b'], mode)).toEqual({ add: ['b'], remove: ['a'] });
-  });
-  it('sets the whole choice with a dropdown and ignores roles from elsewhere', () => {
+  it('ignore a role that the menu does not offer, and leave roles from elsewhere alone', () => {
     const mode = { toggle: false, exclusive: false };
-    expect(resolveSelection(offered, new Set(['a', 'x']), ['b', 'admin'], mode)).toEqual({
+    expect(resolveSelection(['a', 'b', 'c'], new Set(['a', 'x']), ['b', 'admin'], mode)).toEqual({
       add: ['b'],
       remove: ['a'],
     });

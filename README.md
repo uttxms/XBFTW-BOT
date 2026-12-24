@@ -188,10 +188,12 @@ Prisma does not read `.env` by itself. Load it into your shell first with `set -
 | ------------------------------------- | ------------------------------------------------- |
 | `npm run typecheck`, `lint`, `format` | Check types, check style, fix formatting          |
 | `npm run build`, `npm start`          | Compile to `dist`, run the result                 |
-| `npm test`                            | Run all tests                                     |
+| `npm test`, `npm run test:coverage`   | Run all tests, also show which code they reach    |
 | `npm run db:migrate -- --name <name>` | Create a migration after changing `schema.prisma` |
 
-Tests in `tests/integration` need a database whose name contains `test`, because they empty it. They start the real bot against a simulated Discord:
+Small tests of single functions are in `tests/unit`. The tests in `tests/scenarios` start the real bot against a simulated Discord and use it the way people do: they run commands, press buttons, fill in forms, and read the answers. `tests/support/world.ts` has the helpers for writing more.
+
+The scenarios are skipped without a database. Its name must contain `test`, because the tests empty it. They also create copies of it, named `xbftw_test_1` to `xbftw_test_4`, to run side by side:
 
 ```bash
 docker compose exec db createdb -U xbftw xbftw_test
@@ -211,6 +213,9 @@ src/
   services/integrations/  Clients for external APIs
 prisma/                   Schema and migrations
 tests/
+  unit/                   Single functions, no database
+  scenarios/              The whole bot, as members, moderators and admins use it
+  support/                The simulated Discord, and people who use it
 ```
 
 Discord events go through `EventPipeline`. Handlers for the message archive, event log, analytics, log channels, moderation and onboarding work independently, and an error in one does not stop the others. Handlers that record data are skipped for categories that are turned off. Writes are queued, sent in batches, and retried after a database outage without counting anything twice.

@@ -26,6 +26,9 @@ export function missingPermissions(
   return held ? held.missing(needed) : needed.toArray();
 }
 
+/** Permission names as the Discord app shows them, where a guild is called a server. */
 export function listPermissions(permissions: PermissionsString[]): string {
-  return permissions.map((name) => `**${name.replace(/(?<=[a-z])(?=[A-Z])/g, ' ')}**`).join(', ');
+  return permissions
+    .map((name) => `**${name.replace(/(?<=[a-z])(?=[A-Z])/g, ' ').replace('Guild', 'Server')}**`)
+    .join(', ');
 }
