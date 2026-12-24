@@ -28,12 +28,6 @@ export default slashCommand({
     )
     .addSubcommand((sub) =>
       sub
-        .setName('allow-opt-out')
-        .setDescription('Choose whether members can opt out of activity recording')
-        .addBooleanOption((option) => option.setName('allowed').setDescription('Allowed?').setRequired(true)),
-    )
-    .addSubcommand((sub) =>
-      sub
         .setName('delete-member')
         .setDescription('Delete the stored activity of one person')
         .addUserOption((option) => option.setName('user').setDescription('Who').setRequired(true)),
@@ -77,25 +71,6 @@ export default slashCommand({
             'Notice posted',
             `${message.url}\n${pinned ? 'It is pinned.' : 'I could not pin it. I need the Pin Messages permission for that.'}\n` +
               'Post it again after you change what is recorded.',
-          ),
-        ],
-      });
-    },
-    async 'allow-opt-out'({ settings }, interaction) {
-      const allowed = interaction.options.getBoolean('allowed', true);
-      await settings.update(
-        interaction.guildId,
-        interaction.user.id,
-        `Opting out: ${allowed ? 'allowed' : 'not allowed'}`,
-        ({ privacy }) => {
-          privacy.allowOptOut = allowed;
-        },
-      );
-      await interaction.editReply({
-        embeds: [
-          success(
-            `Members ${allowed ? 'can' : 'cannot'} opt out`,
-            allowed ? undefined : 'People who opted out before stay opted out.',
           ),
         ],
       });

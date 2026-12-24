@@ -52,15 +52,14 @@ interface Dependencies {
 async function createContext({ env, logger, db, client, requestShutdown }: Dependencies) {
   const errors = new ErrorReporter(db, logger);
   const settings = new SettingsService(db, logger);
-  const policy = new PrivacyPolicy(env.authorizedGuildIds, settings, db);
+  const policy = new PrivacyPolicy(env.authorizedGuildIds, settings);
   const pipeline = new EventPipeline(policy, errors);
 
   const activityBuffer = createActivityBuffer(db, errors);
   const sessions = new SessionTracker(
     activityBuffer,
     (guildId) => settings.get(guildId).timezone,
-    (guildId, userId, kind) =>
-      policy.mayRecordMember(guildId, userId, kind === 'VOICE' ? 'voice' : 'presence'),
+    (guildId, kind) => policy.mayRecordCategory(guildId, kind === 'VOICE' ? 'voice' : 'presence'),
   );
   const recorder = new ActivityRecorder(activityBuffer, sessions, settings, policy);
   const members = new MemberDirectory(db);
@@ -149,7 +148,6 @@ export class App {
   /** Restores state from the database. Runs before connecting, so no event finds the bot unprepared. */
   async prepare(): Promise<void> {
     await this.ctx.settings.loadKnown();
-    await this.ctx.policy.load();
     await this.ctx.observation.recoverFromLastRun();
   }
 

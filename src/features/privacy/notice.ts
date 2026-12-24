@@ -4,7 +4,7 @@ import { embed } from '../../core/ui.js';
 const days = (count: number): string => (count === 0 ? 'until an admin deletes it' : `for ${count} days`);
 
 /** Explains what is recorded, from the settings that are in force. */
-export function privacyNotice({ logging, privacy }: GuildSettings) {
+export function privacyNotice({ logging }: GuildSettings) {
   const records = (name: (typeof logging.disabledCategories)[number]) =>
     !logging.disabledCategories.includes(name);
   const items = [
@@ -37,12 +37,6 @@ export function privacyNotice({ logging, privacy }: GuildSettings) {
       `Events are kept ${days(logging.eventRetentionDays)}. Daily totals are kept until deleted.`,
       ...(excluded ? [`Message text is never stored from: ${excluded}`] : []),
       'Only the admins of this server and the bot owner can access this data. It is not shared with other servers.',
-      '**Your choices**\n' +
-        [
-          ...(privacy.allowOptOut ? ['`/privacy opt-out` stops recording your activity.'] : []),
-          '`/privacy export` sends you what is stored about you.',
-          '`/privacy delete` deletes your activity data. Moderation cases stay.',
-        ].join('\n'),
     ].join('\n\n'),
   );
 }

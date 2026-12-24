@@ -36,18 +36,7 @@ const formatValue = (metric: Metric, value: number): string => {
   return formatDuration(value);
 };
 
-export async function renderProfile(
-  { db, stats, policy }: AppContext,
-  guildId: string,
-  user: User,
-  period: Period,
-) {
-  if (policy.isOptedOut(guildId, user.id)) {
-    return {
-      embeds: [embed('neutral', user.username, 'This member opted out of activity tracking.')],
-      components: [],
-    };
-  }
+export async function renderProfile({ db, stats }: AppContext, guildId: string, user: User, period: Period) {
   const [totals, games, streak, member, coverage] = await Promise.all([
     stats.memberTotals(guildId, user.id, period),
     stats.topGames(guildId, period, 5, user.id),

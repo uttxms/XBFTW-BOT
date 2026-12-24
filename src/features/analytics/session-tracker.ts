@@ -51,8 +51,8 @@ export class SessionTracker {
   constructor(
     private readonly sink: { add(...items: ActivityWrite[]): void },
     private readonly timezoneOf: (guildId: string) => string,
-    /** False once a category was turned off or the member opted out. */
-    private readonly mayTrack: (guildId: string, userId: string, kind: SessionKind) => boolean,
+    /** False once a category was turned off. */
+    private readonly mayTrack: (guildId: string, kind: SessionKind) => boolean,
     private readonly clock: () => number = Date.now,
   ) {
     this.lastCheckpoint = clock();
@@ -97,7 +97,7 @@ export class SessionTracker {
     }
     this.lastCheckpoint = now;
     for (const [key, session] of this.open) {
-      if (!this.mayTrack(session.guildId, session.userId, session.kind)) {
+      if (!this.mayTrack(session.guildId, session.kind)) {
         this.save(session, 'INTERRUPTED');
         this.open.delete(key);
       } else if (this.credit(session)) {

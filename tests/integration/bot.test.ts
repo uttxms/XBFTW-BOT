@@ -110,19 +110,18 @@ describe.skipIf(!TEST_DATABASE_URL)('the bot, connected to a fake Discord', () =
       expect(await db.guild.count()).toBe(1);
     });
 
-    it('keeps text out of excluded channels, and everything of members who opted out', async () => {
+    it('keeps text out of excluded channels', async () => {
       app = await startApp(db, discord);
       await app.ctx.settings.update(GUILD_ID, OWNER_ID, 'test', ({ logging }) => {
         logging.contentExclusions = [SECRET_ID];
       });
-      await app.ctx.policy.setOptOut(GUILD_ID, BOB, true);
       discord.send('MESSAGE_CREATE', discord.message(ALICE, 'hush', { channel_id: SECRET_ID }));
-      discord.send('MESSAGE_CREATE', discord.message(BOB, 'not me'));
+      discord.send('MESSAGE_CREATE', discord.message(BOB, 'stored'));
       await settle(app);
-      expect(await db.message.findMany()).toMatchObject([
+      expect(await db.message.findMany({ orderBy: { id: 'asc' } })).toMatchObject([
         { authorId: ALICE, content: null, contentState: 'EXCLUDED' },
+        { authorId: BOB, content: 'stored' },
       ]);
-      expect(await db.dailyUserStat.count({ where: { userId: BOB } })).toBe(0);
     });
 
     it('stops recording a category that was turned off', async () => {
@@ -307,7 +306,6 @@ describe.skipIf(!TEST_DATABASE_URL)('the bot, connected to a fake Discord', () =
       ['logs', [{ name: 'search', type: 1, options: [] }]],
       ['settings', [{ name: 'view', type: 1, options: [] }]],
       ['automod', [{ name: 'status', type: 1, options: [] }]],
-      ['privacy', [{ name: 'info', type: 1, options: [] }]],
       ['onboarding', [{ name: 'status', type: 1, options: [] }]],
       ['owner', [{ name: 'health', type: 1, options: [] }]],
       ['owner', [{ name: 'servers', type: 1, options: [] }]],

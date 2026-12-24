@@ -5,8 +5,8 @@ import { eventInfo, type BotEvent, type EventInput } from './events.js';
 export interface PipelineHandler {
   name: string;
   /**
-   * `recorders` store or publish what happened, so they skip categories a server turned off and members
-   * who opted out. `actors` protect or greet people, and see every event.
+   * `recorders` store or publish what happened, so they skip categories a server turned off.
+   * `actors` protect or greet people, and see every event.
    */
   role: 'recorder' | 'actor';
   handle(event: BotEvent): Promise<void> | void;

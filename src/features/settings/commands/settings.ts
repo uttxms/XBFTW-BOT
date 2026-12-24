@@ -166,8 +166,8 @@ export default slashCommand({
               inline: true,
             },
             {
-              name: 'Privacy',
-              value: `Notice: ${channel(privacy.noticeChannelId)}\nOpting out: ${privacy.allowOptOut ? 'allowed' : 'not allowed'}`,
+              name: 'Privacy notice',
+              value: channel(privacy.noticeChannelId),
               inline: true,
             },
           ),

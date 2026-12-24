@@ -155,12 +155,11 @@ Direct messages, typing indicators, and servers outside `AUTHORIZED_GUILD_IDS` a
 
 - Message text is stored for 90 days and events for 365 days. Change this with `/settings retention`. Daily totals stay until deleted.
 - `/settings content` turns text storage off, or excludes channels. `/settings recording` turns off whole categories.
-- Admins delete data with `/data delete-member` and `/data delete-content`.
-- Members use `/privacy` to read what is recorded, opt out, export their data, or delete it. Moderation cases stay, and so do records of joins, roles and moderation.
+- Admins delete data with `/data delete-member` and `/data delete-content`. Moderation cases stay.
 - Posts in a log channel are ordinary Discord messages. Retention and deletion do not reach them. `/settings content show-in-log-channel:False` keeps message text out of them.
 
 > [!IMPORTANT]
-> Discord's [Developer Policy](https://support-dev.discord.com/hc/en-us/articles/8563934450327-Discord-Developer-Policy) forbids using its data to profile users. Activity profiles, above all the ones built from presence and games, come close to that line. Post the notice, leave opting out allowed, and turn the `presence` category off if you do not need it. Privacy law may also apply to you as the person who stores this data.
+> Discord's [Developer Policy](https://support-dev.discord.com/hc/en-us/articles/8563934450327-Discord-Developer-Policy) forbids using its data to profile users. Activity profiles, above all the ones built from presence and games, come close to that line. Make sure every member knows what is recorded, and turn the `presence` category off if you do not need it. Privacy law may also apply to you as the person who stores this data.
 
 ## Limits set by Discord
 
@@ -214,7 +213,7 @@ prisma/                   Schema and migrations
 tests/
 ```
 
-Discord events go through `EventPipeline`. Handlers for the message archive, event log, analytics, log channels, moderation and onboarding work independently, and an error in one does not stop the others. Handlers that record data are skipped for categories that are turned off and for members who opted out. Writes are queued, sent in batches, and retried after a database outage without counting anything twice.
+Discord events go through `EventPipeline`. Handlers for the message archive, event log, analytics, log channels, moderation and onboarding work independently, and an error in one does not stop the others. Handlers that record data are skipped for categories that are turned off. Writes are queued, sent in batches, and retried after a database outage without counting anything twice.
 
 ### Add a command
 

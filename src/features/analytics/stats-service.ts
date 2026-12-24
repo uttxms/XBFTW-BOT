@@ -114,7 +114,7 @@ export class StatsService {
     return row ?? { current: 0, longest: 0 };
   }
 
-  /** Ranked members. People who opted out of tracking are left out. */
+  /** Ranked members. */
   async leaderboard(guildId: string, metric: Metric, period: Period, offset: number, limit: number) {
     const from = this.firstDay(guildId, period);
     const ranking = (() => {
@@ -143,8 +143,7 @@ export class StatsService {
     const rows = await this.db.$queryRaw<Array<{ userId: string; value: number; total: number }>>`
       ${ranking}
       SELECT user_id AS "userId", value, (COUNT(*) OVER ())::int AS total FROM ranking
-      WHERE value > 0 AND NOT EXISTS (
-        SELECT 1 FROM privacy_opt_outs o WHERE o.guild_id = ${guildId} AND o.user_id = ranking.user_id)
+      WHERE value > 0
       ORDER BY value DESC, user_id LIMIT ${limit} OFFSET ${offset}`;
     return { rows, total: rows[0]?.total ?? 0 };
   }

@@ -110,7 +110,6 @@ export const guildSettings = z.object({
     .prefault({}),
   privacy: z
     .object({
-      allowOptOut: z.boolean().default(true),
       noticeChannelId: channel,
       noticeMessageId: channel,
     })

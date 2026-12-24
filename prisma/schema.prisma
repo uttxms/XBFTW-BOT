@@ -42,16 +42,6 @@ model Member {
   @@map("members")
 }
 
-/// Kept apart from Member so that deleting a member's data never deletes their opt-out.
-model PrivacyOptOut {
-  guildId   String   @map("guild_id")
-  userId    String   @map("user_id")
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-
-  @@id([guildId, userId])
-  @@map("privacy_opt_outs")
-}
-
 enum ContentState {
   STORED
   EXCLUDED

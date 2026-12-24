@@ -29,12 +29,7 @@ export class ActivityRecorder implements PipelineHandler {
         const day = this.day(event);
         const { user, messageAuthor } = event.live;
         if (!user?.bot) this.buffer.add({ kind: 'user', guildId, userId, day, reactionsGiven: 1 });
-        if (
-          messageAuthor &&
-          !messageAuthor.bot &&
-          messageAuthor.id !== userId &&
-          this.policy.mayRecordMember(guildId, messageAuthor.id, 'reactions')
-        ) {
+        if (messageAuthor && !messageAuthor.bot && messageAuthor.id !== userId) {
           this.buffer.add({ kind: 'user', guildId, userId: messageAuthor.id, day, reactionsReceived: 1 });
         }
         break;
@@ -61,16 +56,12 @@ export class ActivityRecorder implements PipelineHandler {
   /** Opens sessions for what is already going on. Their real start is unknown, and marked so. */
   observeCurrentState(guild: Guild): void {
     for (const state of guild.voiceStates.cache.values()) {
-      if (
-        state.channelId &&
-        !state.member?.user.bot &&
-        this.policy.mayRecordMember(guild.id, state.id, 'voice')
-      ) {
+      if (state.channelId && !state.member?.user.bot && this.policy.mayRecordCategory(guild.id, 'voice')) {
         this.sessions.syncVoice(guild.id, state.id, voiceSnapshot(state), false);
       }
     }
     for (const presence of guild.presences.cache.values()) {
-      if (!presence.user?.bot && this.policy.mayRecordMember(guild.id, presence.userId, 'presence')) {
+      if (!presence.user?.bot && this.policy.mayRecordCategory(guild.id, 'presence')) {
         this.sessions.syncPresence(guild.id, presence.userId, presenceSnapshot(presence), false);
       }
     }

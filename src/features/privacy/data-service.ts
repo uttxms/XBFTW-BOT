@@ -21,7 +21,7 @@ export class DataService {
 
   /**
    * Deletes what is stored about a member's activity. Moderation cases stay, because a server needs its
-   * safety record, and so does the opt-out itself. Membership rows of current members stay as well.
+   * safety record. Membership rows of current members stay as well.
    */
   async deleteMember(guildId: string, userId: string, actorId: string): Promise<number> {
     this.sessions.forget(guildId, userId);

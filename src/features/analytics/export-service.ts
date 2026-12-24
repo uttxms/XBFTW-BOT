@@ -30,9 +30,9 @@ export class ExportService {
     private readonly stats: StatsService,
   ) {}
 
-  /** One server's data as a CSV file. With `userId`, only what is stored about that person. */
-  async csv(guildId: string, dataset: Dataset, period: Period, userId?: string) {
-    const rows = await this.rows(guildId, dataset, period, userId);
+  /** One server's data as a CSV file. */
+  async csv(guildId: string, dataset: Dataset, period: Period) {
+    const rows = await this.rows(guildId, dataset, period);
     if (rows.length === 0) return null;
     const truncated = rows.length > MAX_ROWS;
     const text = toCsv(rows.slice(0, MAX_ROWS), Object.keys(rows[0]!));
@@ -48,10 +48,9 @@ export class ExportService {
     return { file, rows: Math.min(rows.length, MAX_ROWS), truncated };
   }
 
-  private async rows(guildId: string, dataset: Dataset, period: Period, userId?: string): Promise<Row[]> {
+  private async rows(guildId: string, dataset: Dataset, period: Period): Promise<Row[]> {
     const day = { gte: this.stats.firstDay(guildId, period) };
     const since = { gte: this.stats.startsAt(guildId, period) };
-    const byUser = userId ? { userId } : {};
     // One extra row shows whether the limit cut something off.
     const take = MAX_ROWS + 1;
     const withDay = <T extends { day: Date }>(rows: T[]) =>
@@ -61,7 +60,7 @@ export class ExportService {
       case 'activity':
         return withDay(
           await this.db.dailyUserStat.findMany({
-            where: { guildId, day, ...byUser },
+            where: { guildId, day },
             orderBy: [{ day: 'desc' }, { userId: 'asc' }],
             take,
           }),
@@ -69,7 +68,7 @@ export class ExportService {
       case 'games':
         return withDay(
           await this.db.dailyGameStat.findMany({
-            where: { guildId, day, ...byUser },
+            where: { guildId, day },
             orderBy: [{ day: 'desc' }, { userId: 'asc' }],
             take,
           }),
@@ -84,36 +83,32 @@ export class ExportService {
         );
       case 'sessions':
         return this.db.activitySession.findMany({
-          where: { guildId, startedAt: since, ...byUser },
+          where: { guildId, startedAt: since },
           orderBy: { startedAt: 'desc' },
           take,
         });
       case 'members':
         return this.db.member.findMany({
-          where: { guildId, ...byUser },
+          where: { guildId },
           orderBy: { joinedAt: 'asc' },
           take,
         });
       case 'cases':
         return this.db.moderationCase.findMany({
-          where: {
-            guildId,
-            createdAt: since, // Moderator notes are private, so a member's own export leaves them out.
-            ...(userId && { targetId: userId, type: { not: 'NOTE' } }),
-          },
+          where: { guildId, createdAt: since },
           orderBy: { number: 'desc' },
           take,
         });
       case 'events':
         return this.db.eventLog.findMany({
-          where: { guildId, occurredAt: since, ...byUser },
+          where: { guildId, occurredAt: since },
           orderBy: { occurredAt: 'desc' },
           omit: { key: true },
           take,
         });
       case 'messages':
         return this.db.message.findMany({
-          where: { guildId, createdAt: since, ...(userId && { authorId: userId }) },
+          where: { guildId, createdAt: since },
           orderBy: { createdAt: 'desc' },
           take,
         });
