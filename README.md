@@ -1,183 +1,247 @@
-# XBFTW-BOT
+# XBFTW Bot
 
-A Discord.js v14 bot with modular command and event handling.
+A Discord bot for moderation, logging, activity analytics and onboarding. It is built for a few servers that you control.
 
-## Setup
+- TypeScript (strict), discord.js 14, PostgreSQL, Prisma 7
+- Runs with Docker Compose, or directly on Node.js 22.12 or newer
 
-1. Install dependencies:
+## Install
+
+You need [Docker](https://docs.docker.com/get-docker/) with Compose, Git, and a Discord account that manages the servers.
+
+### 1. Create the Discord application
+
+1. Open the [Developer Portal](https://discord.com/developers/applications) and choose **New Application**.
+2. Copy the **Application ID** from **General Information**.
+3. Under **Bot**, choose **Reset Token** and copy the token. Treat it like a password.
+4. On the same page, turn on all three **Privileged Gateway Intents**: Presence, Server Members and Message Content. Without them Discord refuses the connection.
+5. Turn off **Public Bot**, so that nobody else can add it. If Discord refuses, set **Installation > Install Link** to **None** first.
+
+### 2. Invite the bot
+
+Put your application id into this link and open it once for each server:
+
+```
+https://discord.com/oauth2/authorize?client_id=YOUR_APPLICATION_ID&permissions=2253278091013366&scope=bot+applications.commands
+```
+
+Then open **Server Settings > Roles** and drag the bot's role above every role it should manage. Discord does not let a bot moderate members or give out roles that are above its own.
+
+### 3. Configure
+
 ```bash
-npm install
+git clone https://github.com/uttxms/XBFTW-BOT.git
+cd XBFTW-BOT
+cp .env.example .env
 ```
 
-2. Create a `.env` file with your bot credentials:
-```
-DISCORD_TOKEN=your_bot_token
-CLIENT_ID=your_client_id
-GUILD_ID=your_guild_id
-OWNER_ID=your_user_id
-```
+Fill in `.env`:
 
-3. Deploy slash commands:
+| Variable               | Value                                                                                                            |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `DISCORD_TOKEN`        | The bot token                                                                                                    |
+| `DISCORD_CLIENT_ID`    | The application id                                                                                               |
+| `AUTHORIZED_GUILD_IDS` | The ids of your servers, separated by commas                                                                     |
+| `OWNER_IDS`            | Your own user id. These people can use `/owner`                                                                  |
+| `POSTGRES_PASSWORD`    | A long password of letters and digits, for example from `openssl rand -hex 24`. Choose it before the first start |
+
+To copy ids, turn on **Developer Mode** in Discord under **Settings > Advanced**, then right-click a server or a person.
+
+### 4. Start
+
 ```bash
-npm run deploy
+docker compose up -d --build
+docker compose run --rm bot npm run deploy:prod   # registers the slash commands
+docker compose logs -f bot                        # look for "Connected to Discord"
 ```
 
-4. Start the bot:
+Database migrations run by themselves at every start. Register the commands again only after commands changed. Registering replaces every command this application had before, including global ones from an older bot.
+
+### 5. Set up each server
+
+1. `/settings log-channel channel:#bot-logs` chooses where events are posted. Make it private, because it shows edited and deleted messages.
+2. `/settings timezone zone:America/Toronto` sets when a day starts for statistics.
+3. `/data post-notice channel:#rules` posts and pins what the bot records.
+4. `/owner config` shows whether a permission is missing.
+
+### Update and back up
+
 ```bash
-npm start
+git pull && docker compose up -d --build
+docker compose exec db pg_dump -U xbftw xbftw > backup.sql
 ```
 
-## Project Structure
+## Intents and permissions
 
-```
-src/
-├── index.js                           # Main bot entry point
-│
-├── handlers/
-│   ├── commandHandler.js              # Recursively loads commands from src/commands/
-│   └── eventHandler.js                # Loads event files from src/events/
-│
-├── commands/                          # Slash commands organized by category
-│   ├── admin/
-│   │   ├── owner-info.js             # [Owner] Bot information & stats
-│   │   ├── owner-reload.js           # [Owner] Reload all commands
-│   │   ├── owner-sync.js             # [Owner] Sync commands to Discord
-│   │   ├── owner-clear.js            # [Owner] Clear orphaned commands
-│   │   ├── owner-status.js           # [Owner] Set bot status
-│   │   ├── owner-stop.js             # [Owner] Shutdown bot
-│   │   ├── say.js                    # [Admin] Make bot say something
-│   │   ├── ban.js                    # [Admin] Ban a user
-│   │   ├── kick.js                   # [Admin] Kick a user
-│   │   └── clear.js                  # [Admin] Clear user's messages in timeframe
-│   ├── fun/
-│   │   └── ping.js                   # Ping/pong command
-│   └── info/
-│       ├── help.js                   # List all available commands
-│       ├── serverinfo.js             # Server information
-│       └── userinfo.js               # User information
-│
-├── events/
-│   ├── ready.js                       # Bot ready event (login confirmation)
-│   └── interactionCreate.js           # Slash command interaction handler
-│
-└── utils/
-    ├── deploy-commands.js             # Deploy/update commands to Discord
-    ├── clear-commands.js              # Remove orphaned commands from Discord
-    └── isOwner.js                     # Check if user is bot owner
-```
+The bot connects with these required intents: **Guilds, GuildMembers, GuildMessages, MessageContent, GuildVoiceStates, GuildPresences**. GuildMembers, MessageContent and GuildPresences are the privileged ones.
+
+To log everything else that happens in a server it adds intents that need no approval: GuildModeration (bans and the audit log), GuildExpressions, GuildIntegrations, GuildWebhooks, GuildInvites, GuildMessageReactions, GuildMessagePolls, GuildScheduledEvents, AutoModerationConfiguration and AutoModerationExecution.
+
+| Permission                                                                   | Used for                                                     |
+| ---------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| View Channels, Read Message History                                          | Logging, and recovering messages after downtime              |
+| Send Messages, Send Messages in Threads, Embed Links, Attach Files           | Replies, log posts, welcome messages, CSV files              |
+| View Audit Log                                                               | Who did what, and bans made by hand                          |
+| Manage Roles                                                                 | Role menus, default roles, verification, channel permissions |
+| Manage Channels                                                              | Slowmode, locks, recovery                                    |
+| Kick, Ban and Timeout Members                                                | Moderation                                                   |
+| Manage Messages, Pin Messages                                                | Purge, anti-spam, pinning the privacy notice                 |
+| Manage Webhooks, Manage Server                                               | Discord sends webhook and invite events only with these      |
+| Add Reactions, Create Public Threads, Create Private Threads, Connect, Speak | A bot can only lock what it is allowed to do itself          |
+
+Administrator is not required. The bot cannot see private channels unless you give it access, and recovery can only restore permissions that the bot has itself. If you want both to cover everything, give it Administrator.
 
 ## Commands
 
-### 📋 General Commands
-- `/help` - Display all available commands organized by category
-- `/ping` - Pong! Check bot latency
-- `/serverinfo` - View server information & statistics
-- `/userinfo @user` - View user profile information with avatar
+`/help` lists the commands that you are allowed to use. Some examples:
 
-### ⚙️ Server Admin Commands
-*(Requires Administrator permission)*
-- `/say <message>` - Make the bot send a message
-- `/ban <user> [reason]` - Ban a user from the server
-- `/kick <user> [reason]` - Kick a user from the server
-- `/clear <user> <time>` - Delete user's messages within timeframe (e.g., `10m`, `1h`)
+```
+/warn member:@sam reason:Spamming links
+/timeout member:@sam duration:2h reason:Kept going
+/ban user:123456789012345678 duration:7d reason:Raid account
+/case list user:@sam
+/case edit number:12 reason:Wrong person, see case 13
+/escalation set warnings:3 action:Timeout duration:1d within-days:30
+/automod spam enabled:True action:Timeout max-messages:7 window:6
+/purge count:50 from:@sam reason:Spam
 
-### 👑 Bot Owner Commands
-*(Only accessible to the user set in `OWNER_ID`)*
-- `/owner-info` - View bot statistics (uptime, guilds, commands loaded)
-- `/owner-reload` - Hot reload all commands
-- `/owner-sync` - Sync local commands with Discord
-- `/owner-clear` - Remove commands registered on Discord that don't exist locally
-- `/owner-status <type> <text> [status]` - Set bot status (e.g., `PLAYING`, `WATCHING`, `LISTENING`)
-- `/owner-stop` - Gracefully shutdown the bot
+/profile member:@sam period:Last 30 days
+/leaderboard by:Voice time period:Last 7 days
+/trends period:Last 30 days
+/export data:Daily activity per member period:Last 30 days
 
-## NPM Scripts
+/snapshot create
+/lockdown start reason:Raid
+/recover snapshot:4 recreate-missing:True
+
+/onboarding channels welcome:#hello goodbye:#hello
+/rolemenu create title:Games style:Dropdown list
+/weather place:Toronto
+/owner health
+```
+
+Members can also be warned by right-clicking them or their message.
+
+Every command checks its permission in one place, even when a server's own settings show the command to more people. Bans, purges, lockdowns, recoveries and data deletion ask for confirmation and are recorded.
+
+### Lockdown and recovery
+
+- **Lockdown** takes away only the permissions to write, react, open threads, connect and speak. It saves the previous permissions first, and `/lockdown lift` puts exactly those back. Roles with staff permissions can keep talking.
+- **Snapshots** of all channel settings and permissions are made every 6 hours, before every lockdown and recovery, and with `/snapshot create`.
+- **Recovery** shows what would change. An administrator must approve it. It edits channels in place and never deletes one. Deleted channels are created again only if you ask for it, at most 25 at a time.
+
+## What is recorded
+
+| Category                                    | Examples                                                                                                                        |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| Messages                                    | Text, edits, deletions, pins, poll votes, names and sizes of attachments                                                        |
+| Reactions                                   | Added and removed                                                                                                               |
+| Voice                                       | Joins, moves, leaves, time in call, streaming, camera, mute. Never audio                                                        |
+| Presence                                    | Status and activities, with sessions per game                                                                                   |
+| Members                                     | Joins, leaves, nicknames, roles, timeouts, boosts                                                                               |
+| Server                                      | Channels, threads, roles, permissions, emoji, stickers, sounds, invites, webhooks, events, stages, AutoMod, and server settings |
+| Moderation, commands, onboarding, audit log | Cases, command usage, completion, and every audit log entry                                                                     |
+
+Direct messages, typing indicators, and servers outside `AUTHORIZED_GUILD_IDS` are never recorded.
+
+**How exact it is.** The bot reports what it observed, and never fills in what it did not see:
+
+- A session that was running when the bot connected is marked as "start not observed", and only the observed part counts.
+- When the bot was away, the sessions end at the last moment it saw them. The gap is stored, and reports show how much time they cover.
+- After a gap, the bot fetches missed messages, up to 1,000 per channel, and marks them as recovered. Discord keeps no history of voice and presence, so those stay missing.
+- Discord can deliver an event twice. Every message is counted once.
+
+### Privacy
+
+- Message text is stored for 90 days and events for 365 days. Change this with `/settings retention`. Daily totals stay until deleted.
+- `/settings content` turns text storage off, or excludes channels. `/settings recording` turns off whole categories.
+- Admins delete data with `/data delete-member` and `/data delete-content`.
+- Members use `/privacy` to read what is recorded, opt out, export their data, or delete it. Moderation cases stay, and so do records of joins, roles and moderation.
+- Posts in a log channel are ordinary Discord messages. Retention and deletion do not reach them. `/settings content show-in-log-channel:False` keeps message text out of them.
+
+> [!IMPORTANT]
+> Discord's [Developer Policy](https://support-dev.discord.com/hc/en-us/articles/8563934450327-Discord-Developer-Policy) forbids using its data to profile users. Activity profiles, above all the ones built from presence and games, come close to that line. Post the notice, leave opting out allowed, and turn the `presence` category off if you do not need it. Privacy law may also apply to you as the person who stores this data.
+
+## Limits set by Discord
+
+- Messages older than 14 days cannot be deleted in bulk, so `/purge` skips them. Timeouts last at most 28 days.
+- Messages of a deleted channel cannot be recovered. A recreated channel gets a new id, and forum tags are not restored.
+- Discord hides the names and settings of channels the bot cannot view. Those are left out of snapshots, locks and recovery.
+- The text of an old message that was edited or deleted is only known if the bot saw it before.
+- The audit log merges some repeated actions into one entry, such as deleting several messages of one person.
+- Members can hide their activity in Discord. Then no game time is seen.
+- Bots learn that someone left, but not whether they were kicked. That comes from the audit log.
+
+## Development
 
 ```bash
-npm start                 # Start the bot
-npm run dev              # Start with auto-reload (--watch)
-npm run deploy           # Deploy/update commands to Discord
-npm run clear            # Remove orphaned commands from Discord
+npm ci
+cp .env.example .env            # set DATABASE_URL to use the same password as POSTGRES_PASSWORD
+docker compose up -d db
+npm run db:deploy               # reads DATABASE_URL from the environment, see below
+npm run deploy                  # registers commands
+npm run dev                     # restarts on every change
 ```
 
-## Creating a Command
+Prisma does not read `.env` by itself. Load it into your shell first with `set -a; source .env; set +a`.
 
-Create a command file in the appropriate category folder under `src/commands/`:
+| Command                               | Purpose                                           |
+| ------------------------------------- | ------------------------------------------------- |
+| `npm run typecheck`, `lint`, `format` | Check types, check style, fix formatting          |
+| `npm run build`, `npm start`          | Compile to `dist`, run the result                 |
+| `npm test`                            | Run all tests                                     |
+| `npm run db:migrate -- --name <name>` | Create a migration after changing `schema.prisma` |
 
-```javascript
-const { SlashCommandBuilder, PermissionFlagsBits } = require('discord.js');
+Tests in `tests/integration` need a database whose name contains `test`, because they empty it. They start the real bot against a simulated Discord:
 
-module.exports = {
-  data: new SlashCommandBuilder()
-    .setName('example')
-    .setDescription('Example command')
-    .addStringOption(option =>
-      option
-        .setName('argument')
-        .setDescription('An argument')
-        .setRequired(true)
-    )
-    .setDefaultMemberPermissions(PermissionFlagsBits.Administrator), // Optional: restrict permissions
+```bash
+docker compose exec db createdb -U xbftw xbftw_test
+TEST_DATABASE_URL=postgresql://xbftw:PASSWORD@localhost:5432/xbftw_test npm test
+```
 
-  async execute(interaction) {
-    const arg = interaction.options.getString('argument');
-    await interaction.reply(`You said: ${arg}`);
+### Structure
+
+```
+src/
+  app.ts                  Creates every service once and connects them
+  config/                 Environment variables and the settings of each server
+  core/                   Commands, permissions, cooldowns, errors, embeds, database, write queues
+  events/                 Discord events, translated into one internal event type
+  pipeline/               Sends each event once to every handler
+  features/<name>/        commands/ and components/ are loaded automatically
+  services/integrations/  Clients for external APIs
+prisma/                   Schema and migrations
+tests/
+```
+
+Discord events go through `EventPipeline`. Handlers for the message archive, event log, analytics, log channels, moderation and onboarding work independently, and an error in one does not stop the others. Handlers that record data are skipped for categories that are turned off and for members who opted out. Writes are queued, sent in batches, and retried after a database outage without counting anything twice.
+
+### Add a command
+
+Create a file in `src/features/<feature>/commands/`, then register it with `npm run deploy`:
+
+```ts
+import { SlashCommandBuilder } from 'discord.js';
+import { slashCommand } from '../../../core/command.js';
+import { success } from '../../../core/ui.js';
+
+export default slashCommand({
+  category: 'general',
+  permissions: ['ManageMessages'],
+  cooldown: 5,
+  data: new SlashCommandBuilder().setName('ping').setDescription('Check that the bot answers'),
+  async execute({ client }, interaction) {
+    await interaction.reply({ embeds: [success('Pong', `${client.ws.ping} ms`)] });
   },
-};
+});
 ```
 
-Then run `npm run deploy` to register it.
+Buttons, menus and forms work the same way with `component` and `modal`, in `components/`.
 
-## Creating an Event
+### Add an event
 
-Create an event file in `src/events/`:
+Export a `gatewayEvent` from a file in `src/events/`. To log it, add its type to `src/pipeline/events.ts` and publish it to the pipeline.
 
-```javascript
-module.exports = {
-  name: 'messageCreate',  // Discord.js event name
-  async execute(message, client) {
-    if (message.author.bot) return;
-    console.log(`Message from ${message.author}: ${message.content}`);
-  },
-};
-```
+### Add an external API
 
-## Permissions & Access Control
-
-### Owner-Only Commands
-Use the `isOwner` utility to restrict commands to the bot owner:
-
-```javascript
-const isOwner = require('../utils/isOwner');
-
-if (!isOwner(interaction.user.id)) {
-  return interaction.reply({
-    content: '❌ This command is only available to the bot owner.',
-    ephemeral: true
-  });
-}
-```
-
-### Server Admin Commands
-Use Discord's built-in permission system:
-
-```javascript
-.setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
-.setDefaultMemberPermissions(PermissionFlagsBits.ModerateMembers)
-.setDefaultMemberPermissions(PermissionFlagsBits.BanMembers)
-.setDefaultMemberPermissions(PermissionFlagsBits.ManageMessages)
-```
-
-## Command Management
-
-- **Deploy commands**: `npm run deploy` - Uploads all local commands to Discord
-- **Clear orphaned commands**: `npm run clear` - Removes commands registered on Discord that no longer exist in the code
-- **Reload commands**: `/owner-reload` - Hot reload all commands without restarting
-
-## Available Discord.js Intents
-
-The bot is configured with basic intents. Add more in `src/index.js` if needed:
-- `GatewayIntentBits.Guilds` - Guild/server events
-- `GatewayIntentBits.GuildMessages` - Message events
-- `GatewayIntentBits.MessageContent` - Message content (required for reading message text)
-- `GatewayIntentBits.DirectMessages` - DM events
-
+Copy `src/services/integrations/weather.ts` and add the class to `index.ts` next to it. The shared `HttpClient` handles timeouts, retries, rate limits and response validation, and `TtlCache` keeps results. Add an API key to `src/config/env.ts` and `.env.example`, and read it only there.

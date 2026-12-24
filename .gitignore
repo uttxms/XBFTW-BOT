@@ -1,6 +1,9 @@
 node_modules/
+dist/
+coverage/
+src/generated/
 .env
-.env.local
-.DS_Store
+.env.*
+!.env.example
 *.log
-npm-debug.log*
+.DS_Store

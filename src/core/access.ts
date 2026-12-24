@@ -1,0 +1,31 @@
+import { PermissionsBitField, type PermissionResolvable, type PermissionsString } from 'discord.js';
+import type { AccessRules } from './command.js';
+
+/** The single place that decides who may use a command, button, menu or modal. */
+export class AccessControl {
+  constructor(private readonly ownerIds: ReadonlySet<string>) {}
+
+  isOwner(userId: string): boolean {
+    return this.ownerIds.has(userId);
+  }
+
+  /** Returns why access is refused, or null when it is allowed. */
+  refusal(rules: AccessRules, userId: string, memberPermissions: PermissionsBitField | null): string | null {
+    if (rules.ownerOnly && !this.isOwner(userId)) return 'Only the bot owner can use this.';
+    const missing = missingPermissions(rules.permissions, memberPermissions);
+    return missing.length > 0 ? `You need ${listPermissions(missing)} to use this.` : null;
+  }
+}
+
+export function missingPermissions(
+  required: PermissionResolvable[] | undefined,
+  held: Readonly<PermissionsBitField> | null,
+): PermissionsString[] {
+  if (!required?.length) return [];
+  const needed = new PermissionsBitField(required);
+  return held ? held.missing(needed) : needed.toArray();
+}
+
+export function listPermissions(permissions: PermissionsString[]): string {
+  return permissions.map((name) => `**${name.replace(/(?<=[a-z])(?=[A-Z])/g, ' ')}**`).join(', ');
+}
