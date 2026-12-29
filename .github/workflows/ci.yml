@@ -69,6 +69,8 @@ jobs:
       # A backup brings back what was deleted after it, and tells Gatus that it was made.
       - run: |
           node -e "require('http').createServer((q, r) => { console.log(q.method, q.url, q.headers.authorization); r.end() }).listen(8099)" > gatus.log &
+          # On a slow machine the backup would otherwise be done before the server listens.
+          curl -s --retry 30 --retry-delay 1 --retry-connrefused http://localhost:8099/ready
           sql() { docker compose exec -T db psql -U xbftw -d xbftw -tAc "$1"; }
           sql "INSERT INTO jellyfin_items (id) VALUES ('marker')"
           GATUS_URL=http://172.17.0.1:8099 GATUS_TOKEN=token docker compose run --rm backup once
