@@ -1,0 +1,428 @@
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  // Otherwise Prisma guesses from tsconfig.json, which is not there yet in a Docker build.
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+/// One row per authorized server. `settings` is validated by src/config/settings.ts.
+model Guild {
+  id             String   @id
+  name           String
+  settings       Json     @default("{}")
+  caseSequence   Int      @default(0) @map("case_sequence")
+  /// Nothing before this moment was observed.
+  observingSince DateTime @default(now()) @map("observing_since") @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("guilds")
+}
+
+model Member {
+  guildId               String    @map("guild_id")
+  userId                String    @map("user_id")
+  username              String
+  displayName           String    @map("display_name")
+  isBot                 Boolean   @default(false) @map("is_bot")
+  accountCreatedAt      DateTime  @map("account_created_at") @db.Timestamptz(3)
+  /// As reported by Discord, so accurate even for joins before the bot was added.
+  joinedAt              DateTime? @map("joined_at") @db.Timestamptz(3)
+  leftAt                DateTime? @map("left_at") @db.Timestamptz(3)
+  joinCount             Int       @default(0) @map("join_count")
+  verifiedAt            DateTime? @map("verified_at") @db.Timestamptz(3)
+  rolesSelectedAt       DateTime? @map("roles_selected_at") @db.Timestamptz(3)
+  onboardingCompletedAt DateTime? @map("onboarding_completed_at") @db.Timestamptz(3)
+
+  @@id([guildId, userId])
+  @@index([guildId, leftAt, joinedAt])
+  @@map("members")
+}
+
+enum ContentState {
+  STORED
+  EXCLUDED
+  EXPIRED
+
+  @@map("content_state")
+}
+
+/// Current version of each message. The only table, with MessageRevision, that holds message content.
+model Message {
+  id           String       @id
+  guildId      String       @map("guild_id")
+  channelId    String       @map("channel_id")
+  authorId     String       @map("author_id")
+  isBot        Boolean      @map("is_bot")
+  content      String?
+  contentState ContentState @map("content_state")
+  attachments  Json         @default("[]")
+  replyToId    String?      @map("reply_to_id")
+  /// True when fetched after downtime instead of received live.
+  recovered    Boolean      @default(false)
+  createdAt    DateTime     @map("created_at") @db.Timestamptz(3)
+  editedAt     DateTime?    @map("edited_at") @db.Timestamptz(3)
+  deletedAt    DateTime?    @map("deleted_at") @db.Timestamptz(3)
+
+  @@index([guildId, createdAt])
+  @@index([guildId, authorId, createdAt])
+  @@index([guildId, channelId, createdAt])
+  @@map("messages")
+}
+
+/// The content a message had before an edit.
+model MessageRevision {
+  messageId String   @map("message_id")
+  editedAt  DateTime @map("edited_at") @db.Timestamptz(3)
+  guildId   String   @map("guild_id")
+  channelId String   @map("channel_id")
+  authorId  String   @map("author_id")
+  /// Null when the earlier content was never observed or is not stored for this channel.
+  previous  String?
+
+  @@id([messageId, editedAt])
+  @@index([guildId, editedAt])
+  @@index([guildId, authorId])
+  @@map("message_revisions")
+}
+
+/// Append-only log of everything except message creation, which lives in Message.
+model EventLog {
+  id         BigInt   @id @default(autoincrement())
+  guildId    String   @map("guild_id")
+  /// Unique per real-world event, so replays cannot be stored twice.
+  key        String
+  category   String
+  type       String
+  /// Who the event is about.
+  userId     String?  @map("user_id")
+  /// Who caused it, when Discord says so.
+  actorId    String?  @map("actor_id")
+  channelId  String?  @map("channel_id")
+  data       Json     @default("{}")
+  occurredAt DateTime @map("occurred_at") @db.Timestamptz(3)
+
+  @@unique([guildId, key])
+  @@index([guildId, occurredAt])
+  @@index([guildId, category, occurredAt])
+  @@index([guildId, type, occurredAt])
+  @@index([guildId, userId, occurredAt])
+  @@map("event_log")
+}
+
+enum SessionKind {
+  VOICE
+  ONLINE
+  GAME
+
+  @@map("session_kind")
+}
+
+enum SessionEnd {
+  /// The end was seen live.
+  OBSERVED
+  /// The bot stopped observing first. The real end is unknown and the time after it is not counted.
+  INTERRUPTED
+
+  @@map("session_end")
+}
+
+model ActivitySession {
+  id              String      @id @db.Uuid
+  guildId         String      @map("guild_id")
+  userId          String      @map("user_id")
+  kind            SessionKind
+  /// Voice channel id, presence status, or game name.
+  subject         String
+  startedAt       DateTime    @map("started_at") @db.Timestamptz(3)
+  /// False when the session was already running when the bot began observing.
+  startObserved   Boolean     @map("start_observed")
+  /// Time is credited up to here. Moves forward at every checkpoint.
+  observedUntil   DateTime    @map("observed_until") @db.Timestamptz(3)
+  endedAt         DateTime?   @map("ended_at") @db.Timestamptz(3)
+  endReason       SessionEnd? @map("end_reason")
+  streamSeconds   Int         @default(0) @map("stream_seconds")
+  cameraSeconds   Int         @default(0) @map("camera_seconds")
+  mutedSeconds    Int         @default(0) @map("muted_seconds")
+  deafenedSeconds Int         @default(0) @map("deafened_seconds")
+
+  @@index([endedAt])
+  @@index([guildId, userId, kind, startedAt])
+  @@index([guildId, kind, startedAt])
+  @@map("activity_sessions")
+}
+
+/// Per-member totals for one day in the server's time zone.
+model DailyUserStat {
+  guildId           String   @map("guild_id")
+  userId            String   @map("user_id")
+  day               DateTime @db.Date
+  messages          Int      @default(0)
+  replies           Int      @default(0)
+  attachments       Int      @default(0)
+  edits             Int      @default(0)
+  deletions         Int      @default(0)
+  reactionsGiven    Int      @default(0) @map("reactions_given")
+  reactionsReceived Int      @default(0) @map("reactions_received")
+  commands          Int      @default(0)
+  voiceSeconds      Int      @default(0) @map("voice_seconds")
+  streamSeconds     Int      @default(0) @map("stream_seconds")
+  cameraSeconds     Int      @default(0) @map("camera_seconds")
+  onlineSeconds     Int      @default(0) @map("online_seconds")
+
+  @@id([guildId, userId, day])
+  @@index([guildId, day])
+  @@map("daily_user_stats")
+}
+
+model DailyGameStat {
+  guildId String   @map("guild_id")
+  userId  String   @map("user_id")
+  game    String
+  day     DateTime @db.Date
+  seconds Int      @default(0)
+
+  @@id([guildId, userId, game, day])
+  @@index([guildId, day])
+  @@map("daily_game_stats")
+}
+
+model DailyChannelStat {
+  guildId      String   @map("guild_id")
+  channelId    String   @map("channel_id")
+  day          DateTime @db.Date
+  messages     Int      @default(0)
+  voiceSeconds Int      @default(0) @map("voice_seconds")
+
+  @@id([guildId, channelId, day])
+  @@index([guildId, day])
+  @@map("daily_channel_stats")
+}
+
+/// Proof that a batch of counter increments was committed, so a retry cannot count it twice.
+model FlushReceipt {
+  id        String   @id @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([createdAt])
+  @@map("flush_receipts")
+}
+
+/// A period in which the bot could not observe a server.
+model ObservationGap {
+  id        Int      @id @default(autoincrement())
+  guildId   String   @map("guild_id")
+  startedAt DateTime @map("started_at") @db.Timestamptz(3)
+  endedAt   DateTime @map("ended_at") @db.Timestamptz(3)
+  /// "offline" or "connection-lost"
+  cause     String
+
+  @@index([guildId, startedAt])
+  @@map("observation_gaps")
+}
+
+/// Single row that records when the bot was last alive.
+model Heartbeat {
+  id     Int      @id @default(1)
+  beatAt DateTime @map("beat_at") @db.Timestamptz(3)
+
+  @@map("heartbeat")
+}
+
+enum CaseType {
+  WARN
+  NOTE
+  TIMEOUT
+  UNTIMEOUT
+  KICK
+  BAN
+  UNBAN
+  PURGE
+  SLOWMODE
+  LOCK
+  UNLOCK
+  LOCKDOWN
+  LOCKDOWN_LIFT
+  RECOVERY
+
+  @@map("case_type")
+}
+
+enum CaseSource {
+  COMMAND
+  AUTOMOD
+  ESCALATION
+  SYSTEM
+  /// Done in Discord or by another bot, and read from the audit log.
+  EXTERNAL
+
+  @@map("case_source")
+}
+
+enum CaseStatus {
+  PENDING
+  APPLIED
+  FAILED
+  VOIDED
+
+  @@map("case_status")
+}
+
+model ModerationCase {
+  guildId      String     @map("guild_id")
+  number       Int
+  type         CaseType
+  source       CaseSource
+  status       CaseStatus @default(PENDING)
+  /// A user id, or a channel id for channel actions. Null for server-wide actions.
+  targetId     String?    @map("target_id")
+  moderatorId  String     @map("moderator_id")
+  reason       String
+  details      Json       @default("{}")
+  auditEntryId String?    @unique @map("audit_entry_id")
+  createdAt    DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  /// When a temporary ban must be lifted. Cleared once handled.
+  expiresAt    DateTime?  @map("expires_at") @db.Timestamptz(3)
+  edits        CaseEdit[]
+
+  @@id([guildId, number])
+  @@index([guildId, targetId, createdAt])
+  @@index([guildId, createdAt])
+  @@index([expiresAt])
+  @@map("moderation_cases")
+}
+
+model CaseEdit {
+  id       Int            @id @default(autoincrement())
+  guildId  String         @map("guild_id")
+  number   Int
+  editorId String         @map("editor_id")
+  change   String
+  editedAt DateTime       @default(now()) @map("edited_at") @db.Timestamptz(3)
+  case     ModerationCase @relation(fields: [guildId, number], references: [guildId, number], onDelete: Cascade)
+
+  @@index([guildId, number])
+  @@map("case_edits")
+}
+
+enum SnapshotReason {
+  SCHEDULED
+  MANUAL
+  LOCKDOWN
+  PRE_RECOVERY
+
+  @@map("snapshot_reason")
+}
+
+model ChannelSnapshot {
+  id             Int               @id @default(autoincrement())
+  guildId        String            @map("guild_id")
+  reason         SnapshotReason
+  createdBy      String?           @map("created_by")
+  createdAt      DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  hash           String
+  channels       Json
+  /// Channels the bot could not see, and so could not save.
+  hiddenChannels Int               @default(0) @map("hidden_channels")
+  recoveries     RecoveryRequest[]
+
+  @@index([guildId, createdAt])
+  @@map("channel_snapshots")
+}
+
+/// The permissions a channel had before it was locked.
+model ChannelLock {
+  guildId    String    @map("guild_id")
+  channelId  String    @map("channel_id")
+  before     Json
+  lockedBy   String    @map("locked_by")
+  lockedAt   DateTime  @default(now()) @map("locked_at") @db.Timestamptz(3)
+  lockdownId Int?      @map("lockdown_id")
+  lockdown   Lockdown? @relation(fields: [lockdownId], references: [id])
+
+  @@id([guildId, channelId])
+  @@index([lockdownId])
+  @@map("channel_locks")
+}
+
+model Lockdown {
+  id        Int           @id @default(autoincrement())
+  guildId   String        @map("guild_id")
+  reason    String
+  startedBy String        @map("started_by")
+  startedAt DateTime      @default(now()) @map("started_at") @db.Timestamptz(3)
+  endedBy   String?       @map("ended_by")
+  endedAt   DateTime?     @map("ended_at") @db.Timestamptz(3)
+  locks     ChannelLock[]
+
+  @@index([guildId, endedAt])
+  @@map("lockdowns")
+}
+
+enum RecoveryStatus {
+  PENDING
+  RUNNING
+  COMPLETED
+  REJECTED
+
+  @@map("recovery_status")
+}
+
+model RecoveryRequest {
+  id          Int             @id @default(autoincrement())
+  guildId     String          @map("guild_id")
+  snapshotId  Int             @map("snapshot_id")
+  snapshot    ChannelSnapshot @relation(fields: [snapshotId], references: [id], onDelete: Cascade)
+  recreate    Boolean
+  status      RecoveryStatus  @default(PENDING)
+  requestedBy String          @map("requested_by")
+  requestedAt DateTime        @default(now()) @map("requested_at") @db.Timestamptz(3)
+  decidedBy   String?         @map("decided_by")
+  decidedAt   DateTime?       @map("decided_at") @db.Timestamptz(3)
+  result      Json?
+
+  @@index([guildId, status])
+  @@index([snapshotId])
+  @@map("recovery_requests")
+}
+
+model RoleMenu {
+  id          Int      @id @default(autoincrement())
+  guildId     String   @map("guild_id")
+  title       String
+  description String   @default("")
+  /// "buttons" or "select"
+  style       String
+  exclusive   Boolean  @default(false)
+  options     Json     @default("[]")
+  channelId   String?  @map("channel_id")
+  messageId   String?  @map("message_id")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([guildId])
+  @@map("role_menus")
+}
+
+model ApiCacheEntry {
+  key       String   @id
+  value     Json
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(3)
+
+  @@index([expiresAt])
+  @@map("api_cache")
+}
+
+model ErrorRecord {
+  id         Int      @id @default(autoincrement())
+  source     String
+  message    String
+  stack      String?
+  guildId    String?  @map("guild_id")
+  occurredAt DateTime @default(now()) @map("occurred_at") @db.Timestamptz(3)
+
+  @@index([occurredAt])
+  @@map("error_records")
+}

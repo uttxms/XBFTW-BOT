@@ -1,19 +1,58 @@
 {
   "name": "xbftw-bot",
-  "version": "0.0.1",
-  "description": "Custom bot for XBFTW server",
-  "main": "src/index.js",
-  "scripts": {
-    "start": "node src/index.js",
-    "dev": "node --watch src/index.js",
-    "deploy": "node src/utils/deploy-commands.js",
-    "clear": "node src/utils/clear-commands.js"
+  "version": "2.0.0",
+  "private": true,
+  "description": "Moderation, logging, analytics and onboarding bot for Discord",
+  "type": "module",
+  "engines": {
+    "node": ">=22.12.0"
   },
-  "keywords": ["discord", "bot"],
-  "author": "",
-  "license": "MIT",
+  "scripts": {
+    "postinstall": "prisma generate",
+    "dev": "tsx watch --env-file=.env src/index.ts",
+    "build": "rimraf dist && tsc -p tsconfig.build.json",
+    "start": "node --env-file-if-exists=.env dist/index.js",
+    "deploy": "tsx --env-file-if-exists=.env src/scripts/deploy-commands.ts",
+    "deploy:prod": "node --env-file-if-exists=.env dist/scripts/deploy-commands.js",
+    "db:generate": "prisma generate",
+    "db:migrate": "prisma migrate dev",
+    "db:deploy": "prisma migrate deploy",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint . && prettier --check .",
+    "format": "prettier --write .",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage"
+  },
   "dependencies": {
-    "discord.js": "^14.14.0",
-    "dotenv": "^16.3.1"
+    "@prisma/adapter-pg": "^7.10.1",
+    "@prisma/client": "^7.10.1",
+    "discord.js": "^14.29.0",
+    "pg": "^8.23.1",
+    "pino": "^10.4.0",
+    "pino-pretty": "^13.2.0",
+    "prisma": "^7.10.1",
+    "undici": "^7.30.5",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^22.20.8",
+    "@types/pg": "^8.23.1",
+    "@types/ws": "^8.18.2",
+    "@vitest/coverage-v8": "^5.1.2",
+    "eslint": "^10.17.0",
+    "eslint-config-prettier": "^10.2.0",
+    "prettier": "^3.10.3",
+    "rimraf": "^6.1.6",
+    "tsx": "^4.23.16",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.77.0",
+    "vite": "^8.4.5",
+    "vitest": "^5.1.2",
+    "ws": "^8.23.4"
+  },
+  "overrides": {
+    "effect": "^3.22.1",
+    "mysql2": "^3.26.1"
   }
 }
