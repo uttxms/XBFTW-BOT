@@ -450,6 +450,19 @@ model JellyfinItem {
   @@map("jellyfin_items")
 }
 
+/// A birthday that a member, or an admin for them, saved in one server. The year is not asked.
+model Birthday {
+  guildId     String    @map("guild_id")
+  userId      String    @map("user_id")
+  month       Int
+  day         Int
+  /// The last day it was announced, in the server's time zone.
+  announcedOn DateTime? @map("announced_on") @db.Date
+
+  @@id([guildId, userId])
+  @@map("birthdays")
+}
+
 model ErrorRecord {
   id         Int      @id @default(autoincrement())
   source     String

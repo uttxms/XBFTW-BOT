@@ -4,6 +4,7 @@ import { slashCommand, subcommands } from '../../../core/command.js';
 import { UserError } from '../../../core/errors.js';
 import { isTimeZone } from '../../../core/time.js';
 import { embed, success } from '../../../core/ui.js';
+import { ANNOUNCE_HOUR } from '../../birthdays/birthday-service.js';
 import { toggled } from '../../moderation/commands/automod.js';
 
 function assertCanPost(guild: Guild, channelId: string): void {
@@ -132,6 +133,17 @@ export default slashCommand({
     )
     .addSubcommand((sub) =>
       sub
+        .setName('birthdays')
+        .setDescription('Choose where birthdays are announced')
+        .addChannelOption((option) =>
+          option
+            .setName('channel')
+            .setDescription('Leave out to stop announcing')
+            .addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement),
+        ),
+    )
+    .addSubcommand((sub) =>
+      sub
         .setName('direct-messages')
         .setDescription('Tell members by direct message when they are moderated')
         .addBooleanOption((option) =>
@@ -146,7 +158,7 @@ export default slashCommand({
   },
   execute: subcommands({
     async view({ settings }, interaction) {
-      const { timezone, logging, moderation, onboarding, jellyfin, privacy } = settings.get(
+      const { timezone, logging, moderation, onboarding, jellyfin, birthdays, privacy } = settings.get(
         interaction.guildId,
       );
       const channel = (id: string | null) => (id ? `<#${id}>` : 'not set');
@@ -186,6 +198,7 @@ export default slashCommand({
               inline: true,
             },
             { name: 'Jellyfin arrivals', value: channel(jellyfin.arrivalsChannelId), inline: true },
+            { name: 'Birthdays', value: channel(birthdays.channelId), inline: true },
             {
               name: 'Privacy notice',
               value: channel(privacy.noticeChannelId),
@@ -349,6 +362,28 @@ export default slashCommand({
           success(
             channel ? 'New arrivals will be announced' : 'New arrivals are no longer announced',
             channel ? `<#${channel.id}>` : undefined,
+          ),
+        ],
+      });
+    },
+    async birthdays({ settings }, interaction) {
+      const channel = interaction.options.getChannel('channel');
+      if (channel) assertCanPost(interaction.guild, channel.id);
+      const { timezone } = await settings.update(
+        interaction.guildId,
+        interaction.user.id,
+        `Birthdays: ${channel ? `<#${channel.id}>` : 'off'}`,
+        ({ birthdays }) => {
+          birthdays.channelId = channel?.id ?? null;
+        },
+      );
+      await interaction.editReply({
+        embeds: [
+          success(
+            channel ? 'Birthdays will be announced' : 'Birthdays are no longer announced',
+            channel
+              ? `In <#${channel.id}> at ${ANNOUNCE_HOUR}:00, ${timezone} time. Change the zone with \`/settings timezone\`.`
+              : undefined,
           ),
         ],
       });

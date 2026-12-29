@@ -40,6 +40,7 @@ export class DataService {
       this.db.activitySession.deleteMany({ where: { guildId, userId } }),
       this.db.dailyUserStat.deleteMany({ where: { guildId, userId } }),
       this.db.dailyGameStat.deleteMany({ where: { guildId, userId } }),
+      this.db.birthday.deleteMany({ where: { guildId, userId } }),
       this.db.jellyfinPlay.deleteMany({ where: { userId } }),
       this.db.jellyfinLink.deleteMany({ where: { userId } }),
       this.db.member.deleteMany({ where: { guildId, userId, leftAt: { not: null } } }),

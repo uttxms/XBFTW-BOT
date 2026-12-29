@@ -114,6 +114,12 @@ export const guildSettings = z.object({
       arrivalsChannelId: channel,
     })
     .prefault({}),
+  birthdays: z
+    .object({
+      /** Where birthdays are announced. */
+      channelId: channel,
+    })
+    .prefault({}),
   privacy: z
     .object({
       noticeChannelId: channel,

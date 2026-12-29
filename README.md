@@ -172,6 +172,9 @@ Administrator is not required. The bot cannot see private channels unless you gi
 
 /onboarding channels welcome:#hello goodbye:#hello
 /rolemenu create title:Games style:Dropdown list
+/birthday set month:March day:14
+/birthday set month:March day:14 member:@sam
+/birthday list
 /weather place:Toronto
 /status uptime:Last 30 days
 /nowplaying
@@ -183,6 +186,10 @@ Administrator is not required. The bot cannot see private channels unless you gi
 Members can also be warned by right-clicking them or their message.
 
 Every command checks its permission in one place, even when a server's own settings show the command to more people. Commands that act on another channel also need the permission there. Bans, purges, lockdowns, recoveries and data deletion ask for confirmation and are recorded.
+
+### Birthdays
+
+Choose the channel with `/settings birthdays`. On the day, the bot congratulates people there at 9:00 in the server's time zone, or as soon as it is running again that day. Members save their own birthday with `/birthday set`. People with Manage Server can do it for someone else with the `member` option, and `/birthday remove` works the same way. Each server has its own list, and the year is not asked. A birthday on February 29 is celebrated on February 28 when there is no leap year.
 
 ### Lockdown and recovery
 
@@ -201,6 +208,7 @@ Every command checks its permission in one place, even when a server's own setti
 | Members                                     | Joins, leaves, nicknames, roles, timeouts, boosts                                                                               |
 | Server                                      | Channels, threads, roles, permissions, emoji, stickers, sounds, invites, webhooks, events, stages, AutoMod, and server settings |
 | Jellyfin, only for members who linked it    | Titles they watched, when and for how long                                                                                      |
+| Birthdays                                   | Day and month, if the member or an admin saved it                                                                               |
 | Moderation, commands, onboarding, audit log | Cases, command usage, completion, and every audit log entry                                                                     |
 
 Direct messages, typing indicators, and servers outside `AUTHORIZED_GUILD_IDS` are never recorded.
