@@ -238,12 +238,16 @@ export class FakeDiscord {
     await new Promise((resolve) => this.server.close(resolve));
   }
 
-  permissionsOf(userId: string): bigint {
+  /** With a channel, the exceptions for that person in it count too. */
+  permissionsOf(userId: string, channelId?: string): bigint {
     if (userId === OWNER) return PermissionsBitField.All;
     const held = [GUILD, ...(this.members.get(userId)?.roles ?? [])];
+    const own = ((this.channels.get(channelId ?? '')?.permission_overwrites ?? []) as Json[]).find(
+      ({ id }) => id === userId,
+    );
     return held.reduce(
       (sum, id) => sum | BigInt((this.roles.get(id)?.permissions as string | undefined) ?? 0),
-      0n,
+      BigInt((own?.allow as string | undefined) ?? 0),
     );
   }
 
@@ -352,7 +356,7 @@ export class FakeDiscord {
       guild_id: GUILD,
       channel_id: channelId,
       channel: this.channels.get(channelId),
-      member: { ...this.members.get(userId), permissions: String(this.permissionsOf(userId)) },
+      member: { ...this.members.get(userId), permissions: String(this.permissionsOf(userId, channelId)) },
       app_permissions: String(PermissionsBitField.All),
       locale: 'en-US',
       guild_locale: 'en-US',

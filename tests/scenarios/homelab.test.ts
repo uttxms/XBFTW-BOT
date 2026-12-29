@@ -238,3 +238,26 @@ it('wraps up a year', async () => {
   expect((await world.as(BOB).run('wrapped', { year: 2020 })).text).toContain('Nothing was recorded in 2020');
   expect((await world.as(BOB).run('wrapped')).text).toMatch(/bob: \d{4} wrapped/);
 });
+
+it('keeps watch history out of servers that the person is not in', async () => {
+  const year = new Date().getUTCFullYear();
+  homelab.plays = [
+    {
+      id: '1',
+      user: ALICE_ON_JELLYFIN,
+      title: 'Some Film',
+
+      seconds: 1800,
+      at: Date.now() - MINUTE,
+    },
+  ];
+  await linkAlice();
+  const bob = world.as(BOB);
+  expect((await bob.run('wrapped', { member: ALICE, year })).text).toContain('Some Film');
+  expect((await bob.run('profile', { member: ALICE, period: 'all' })).text).toContain('watched');
+
+  world.discord.leave(ALICE);
+  await world.settle();
+  expect((await bob.run('wrapped', { member: ALICE, year })).text).not.toMatch(/Some Film|Jellyfin/);
+  expect((await bob.run('profile', { member: ALICE, period: 'all' })).text).not.toContain('Jellyfin');
+});

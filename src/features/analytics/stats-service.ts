@@ -99,10 +99,15 @@ export class StatsService {
     return rows.map(({ game, _sum }) => ({ game, seconds: _sum.seconds ?? 0 }));
   }
 
-  /** Null for members who did not link a Jellyfin account. */
+  /** Watch history is not tied to a server, so it is shown only where the person is a member. */
+  private async isMember(guildId: string, userId: string): Promise<boolean> {
+    return (await this.db.member.count({ where: { guildId, userId, leftAt: null } })) > 0;
+  }
+
+  /** Null for people who are not in the server or did not link a Jellyfin account. */
   async watchSeconds(guildId: string, userId: string, period: Period): Promise<number | null> {
     const linked = await this.db.jellyfinLink.findUnique({ where: { userId }, select: { userId: true } });
-    if (!linked) return null;
+    if (!linked || !(await this.isMember(guildId, userId))) return null;
     const { _sum } = await this.db.jellyfinPlay.aggregate({
       where: { userId, playedAt: { gte: this.startsAt(guildId, period) } },
       _sum: { seconds: true },
@@ -117,6 +122,8 @@ export class StatsService {
     const from = new Date(startOfDay(`${year}-01-01`, timezone));
     const to = new Date(startOfDay(`${year + 1}-01-01`, timezone));
     const active = { guildId, userId, day, OR: [{ messages: { gt: 0 } }, { voiceSeconds: { gt: 0 } }] };
+    // Matches nobody when the person is not in this server.
+    const watcher = (await this.isMember(guildId, userId)) ? userId : '';
     const [totals, busiest, games, watched, watchTime, coverage] = await Promise.all([
       this.db.dailyUserStat.aggregate({
         where: active,
@@ -137,10 +144,10 @@ export class StatsService {
       // Episodes count towards their series.
       this.db.$queryRaw<Array<{ name: string; seconds: number }>>`
         SELECT COALESCE(series, title) AS name, SUM(seconds)::float8 AS seconds FROM jellyfin_plays
-        WHERE user_id = ${userId} AND played_at >= ${from} AND played_at < ${to}
+        WHERE user_id = ${watcher} AND played_at >= ${from} AND played_at < ${to}
         GROUP BY 1 HAVING SUM(seconds) > 0 ORDER BY 2 DESC, 1 LIMIT 5`,
       this.db.jellyfinPlay.aggregate({
-        where: { userId, playedAt: { gte: from, lt: to } },
+        where: { userId: watcher, playedAt: { gte: from, lt: to } },
         _sum: { seconds: true },
       }),
       this.coverageBetween(guildId, from, to),
