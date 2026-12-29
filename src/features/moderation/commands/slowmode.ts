@@ -1,4 +1,5 @@
 import { ChannelType, SlashCommandBuilder } from 'discord.js';
+import { assertAllowedIn } from '../../../core/access.js';
 import { slashCommand } from '../../../core/command.js';
 import { UserError } from '../../../core/errors.js';
 import { formatDuration } from '../../../core/time.js';
@@ -37,6 +38,7 @@ export default slashCommand({
     if (!channel || !('setRateLimitPerUser' in channel)) {
       throw new UserError('That kind of channel has no slowmode.');
     }
+    assertAllowedIn(channel, interaction.member, ['ViewChannel', 'ManageChannels']);
     const seconds = Math.round((readDuration(interaction, false) ?? 0) / 1000);
     if (seconds > MAX_SECONDS) throw new UserError('Slowmode can be up to 6 hours.');
     const before = channel.rateLimitPerUser ?? 0;

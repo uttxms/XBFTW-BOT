@@ -27,7 +27,7 @@ export default slashCommand({
     .addSubcommand((sub) =>
       sub
         .setName('log-channel')
-        .setDescription('Choose where events are posted')
+        .setDescription('Choose where events are posted. Only for the bot owner')
         .addChannelOption((option) =>
           option
             .setName('channel')
@@ -64,7 +64,7 @@ export default slashCommand({
         .addBooleanOption((option) =>
           option
             .setName('show-in-log-channel')
-            .setDescription('Quote edited and deleted messages in the log channel'),
+            .setDescription('Quote edited and deleted messages there. Only the bot owner can turn it on'),
         )
         .addChannelOption((option) =>
           option
@@ -195,7 +195,11 @@ export default slashCommand({
         ],
       });
     },
-    async 'log-channel'({ settings }, interaction) {
+    async 'log-channel'({ access, settings }, interaction) {
+      // Log posts quote messages from every channel, also from those that the caller cannot see.
+      if (!access.isOwner(interaction.user.id)) {
+        throw new UserError('Only the bot owner can change log channels.');
+      }
       const category = interaction.options.getString('category') as LogCategory | null;
       const chosen = interaction.options.getChannel('channel');
       if (chosen) assertCanPost(interaction.guild, chosen.id);
@@ -242,12 +246,15 @@ export default slashCommand({
         ],
       });
     },
-    async content({ settings }, interaction) {
+    async content({ access, settings }, interaction) {
       const store = interaction.options.getBoolean('store');
       const show = interaction.options.getBoolean('show-in-log-channel');
       const exclude = interaction.options.getChannel('exclude');
       if (store === null && show === null && !exclude)
         throw new UserError('Give at least one option to change.');
+      if (show && !access.isOwner(interaction.user.id)) {
+        throw new UserError('Only the bot owner can turn on quoting in the log channel.');
+      }
       const { logging } = await settings.update(
         interaction.guildId,
         interaction.user.id,

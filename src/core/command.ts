@@ -30,6 +30,11 @@ export type CommandCategory = keyof typeof COMMAND_CATEGORIES;
 export interface AccessRules {
   /** The caller needs all of these in the server. */
   permissions?: PermissionResolvable[];
+  /**
+   * Count only permissions from roles, for what affects the whole server. Without this, a permission that
+   * someone holds in just the current channel is enough.
+   */
+  serverWide?: boolean;
   /** Only people in OWNER_IDS. */
   ownerOnly?: boolean;
 }

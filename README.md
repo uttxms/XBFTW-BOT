@@ -59,7 +59,7 @@ Database migrations run by themselves at every start. Register the commands agai
 
 ### 5. Set up each server
 
-1. `/settings log-channel channel:#bot-logs` chooses where events are posted. Make it private, because it shows edited and deleted messages.
+1. `/settings log-channel channel:#bot-logs` chooses where events are posted. Only people in `OWNER_IDS` can do this. Make it private, because it shows edited and deleted messages.
 2. `/settings timezone zone:America/Toronto` sets when a day starts for statistics.
 3. `/data post-notice channel:#rules` posts and pins what the bot records.
 4. `/owner config` shows whether a permission is missing.
@@ -182,7 +182,7 @@ Administrator is not required. The bot cannot see private channels unless you gi
 
 Members can also be warned by right-clicking them or their message.
 
-Every command checks its permission in one place, even when a server's own settings show the command to more people. Bans, purges, lockdowns, recoveries and data deletion ask for confirmation and are recorded.
+Every command checks its permission in one place, even when a server's own settings show the command to more people. Commands that act on another channel also need the permission there. Bans, purges, lockdowns, recoveries and data deletion ask for confirmation and are recorded.
 
 ### Lockdown and recovery
 
@@ -218,7 +218,7 @@ Direct messages, typing indicators, and servers outside `AUTHORIZED_GUILD_IDS` a
 - `/settings content` turns text storage off, or excludes channels. `/settings recording` turns off whole categories.
 - Watch history from Jellyfin stays until the member uses `/jellyfin unlink` or an admin deletes it.
 - Admins delete data with `/data delete-member` and `/data delete-content`. Moderation cases stay.
-- Posts in a log channel are ordinary Discord messages. Retention and deletion do not reach them. `/settings content show-in-log-channel:False` keeps message text out of them.
+- Posts in a log channel are ordinary Discord messages. Retention and deletion do not reach them. `/settings content show-in-log-channel:False` keeps message text out of them. Only people in `OWNER_IDS` can choose log channels or turn quoting on.
 
 > [!IMPORTANT]
 > Discord's [Developer Policy](https://support-dev.discord.com/hc/en-us/articles/8563934450327-Discord-Developer-Policy) forbids using its data to profile users. Activity profiles, above all the ones built from presence and games, come close to that line. Make sure every member knows what is recorded, and turn the `presence` category off if you do not need it. Privacy law may also apply to you as the person who stores this data.

@@ -19,6 +19,7 @@ function readEmoji(text: string | null): string | null {
 export default slashCommand({
   category: 'onboarding',
   permissions: ['ManageRoles'],
+  serverWide: true,
   botPermissions: ['ManageRoles'],
   defer: 'private',
   data: new SlashCommandBuilder()

@@ -8,7 +8,7 @@ import {
 } from 'discord.js';
 import type { AppContext } from '../app.js';
 import { listPermissions, missingPermissions } from './access.js';
-import type { Command } from './command.js';
+import type { AccessRules, Command } from './command.js';
 import { Cooldowns } from './cooldowns.js';
 import { UserError } from './errors.js';
 import { failure, LOCAL_COMPONENT, respond, truncate } from './ui.js';
@@ -111,11 +111,8 @@ export class Dispatcher {
     });
   }
 
-  private checkAccess(
-    rules: Parameters<AppContext['access']['refusal']>[0],
-    interaction: RepliableInteraction<'cached'>,
-  ): void {
-    const refusal = this.ctx.access.refusal(rules, interaction.user.id, interaction.memberPermissions);
+  private checkAccess(rules: AccessRules, interaction: RepliableInteraction<'cached'>): void {
+    const refusal = this.ctx.access.refusal(rules, interaction.user.id, heldPermissions(rules, interaction));
     if (refusal) throw new UserError(refusal);
   }
 
@@ -148,7 +145,7 @@ export class Dispatcher {
     try {
       const allowed =
         command?.kind === 'slash' &&
-        !this.ctx.access.refusal(command, interaction.user.id, interaction.memberPermissions);
+        !this.ctx.access.refusal(command, interaction.user.id, heldPermissions(command, interaction));
       const suggestions = allowed ? ((await command.autocomplete?.(this.ctx, interaction)) ?? []) : [];
       await interaction.respond(
         suggestions.slice(0, 25).map(({ name, value }) => ({ name: truncate(name, 100), value })),
@@ -158,6 +155,10 @@ export class Dispatcher {
     }
   }
 }
+
+/** Discord reports permissions for the channel an interaction comes from, with that channel's exceptions. */
+const heldPermissions = (rules: AccessRules, interaction: Interaction<'cached'>) =>
+  rules.serverWide ? interaction.member.permissions : interaction.memberPermissions;
 
 /** Turns expected failures into a sentence. Returns null for bugs and outages. */
 export function explain(error: unknown): string | null {
