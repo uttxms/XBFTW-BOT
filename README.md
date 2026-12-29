@@ -181,7 +181,11 @@ Administrator is not required. The bot cannot see private channels unless you gi
 /jellyfin link
 /wrapped member:@sam year:2026
 /owner health
+/owner set-status text:over the server activity:Watching state:Idle
+/owner clear-status
 ```
+
+`/owner set-status` changes the bot's own status, which is the same in every server and stays after a restart. `/status` is something else: it shows your services.
 
 Members can also be warned by right-clicking them or their message.
 
