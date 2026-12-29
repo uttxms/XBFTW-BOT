@@ -1,10 +1,34 @@
-import { SlashCommandBuilder } from 'discord.js';
+import { escapeMarkdown, SlashCommandBuilder } from 'discord.js';
 import type { AppContext } from '../../../app.js';
 import { LOG_CATEGORIES } from '../../../config/settings.js';
 import { BOT_PERMISSIONS, INTENTS } from '../../../core/client.js';
 import { slashCommand, subcommands } from '../../../core/command.js';
+import { UserError } from '../../../core/errors.js';
 import { DAY_MS, formatDuration } from '../../../core/time.js';
-import { embed, truncate } from '../../../core/ui.js';
+import { embed, success, truncate } from '../../../core/ui.js';
+import type { PresenceActivity, PresenceState } from '../../../generated/prisma/client.js';
+import { MAX_STATUS_LENGTH, NO_PRESENCE, type Presence } from '../presence-service.js';
+
+const STATES: Record<PresenceState, string> = {
+  ONLINE: '🟢 Online',
+  IDLE: '🌙 Idle',
+  DND: '⛔ Do Not Disturb',
+};
+const ACTIVITIES: Record<PresenceActivity, string> = {
+  CUSTOM: 'Just the text',
+  PLAYING: 'Playing',
+  WATCHING: 'Watching',
+  LISTENING: 'Listening to',
+  COMPETING: 'Competing in',
+};
+const choices = (labels: Record<string, string>) =>
+  Object.entries(labels).map(([value, name]) => ({ name, value }));
+
+function describe({ state, activity, text }: Presence): string {
+  if (text === null) return `${STATES[state]}, no text`;
+  const prefix = activity === 'CUSTOM' ? '' : `${ACTIVITIES[activity]} `;
+  return `${STATES[state]}\n${prefix}${escapeMarkdown(text)}`;
+}
 
 async function databaseLatency({ db }: AppContext): Promise<number> {
   const start = performance.now();
@@ -25,8 +49,50 @@ export default slashCommand({
       sub.setName('config').setDescription('Settings and missing permissions per server'),
     )
     .addSubcommand((sub) => sub.setName('errors').setDescription('Errors in the last 7 days'))
-    .addSubcommand((sub) => sub.setName('usage').setDescription('Command usage and stored data')),
+    .addSubcommand((sub) => sub.setName('usage').setDescription('Command usage and stored data'))
+    .addSubcommand((sub) =>
+      sub
+        .setName('set-status')
+        .setDescription("Change the bot's own status in every server. What you leave out stays")
+        .addStringOption((option) =>
+          option.setName('text').setDescription('The text to show').setMaxLength(MAX_STATUS_LENGTH),
+        )
+        .addStringOption((option) =>
+          option
+            .setName('activity')
+            .setDescription('The word Discord puts before the text')
+            .addChoices(...choices(ACTIVITIES)),
+        )
+        .addStringOption((option) =>
+          option
+            .setName('state')
+            .setDescription('The colored dot')
+            .addChoices(...choices(STATES)),
+        ),
+    )
+    .addSubcommand((sub) =>
+      sub.setName('clear-status').setDescription('Remove the status text and show the bot as online'),
+    ),
   execute: subcommands({
+    async 'set-status'({ presence }, interaction) {
+      const text = interaction.options.getString('text')?.trim();
+      const activity = interaction.options.getString('activity') as PresenceActivity | null;
+      const state = interaction.options.getString('state') as PresenceState | null;
+      if (!text && !activity && !state) throw new UserError('Give at least one option.');
+      if (activity && !text && presence.current.text === null) {
+        throw new UserError('There is no status text yet, so give `text` as well.');
+      }
+      const changed = await presence.update({
+        ...(text && { text }),
+        ...(activity && { activity }),
+        ...(state && { state }),
+      });
+      await interaction.editReply({ embeds: [success('Status changed', describe(changed))] });
+    },
+    async 'clear-status'({ presence }, interaction) {
+      const cleared = await presence.update(NO_PRESENCE);
+      await interaction.editReply({ embeds: [success('Status cleared', describe(cleared))] });
+    },
     async health(ctx, interaction) {
       const { client, buffers, sessions } = ctx;
       const [{ size } = { size: 'unknown' }] = await ctx.db.$queryRaw<

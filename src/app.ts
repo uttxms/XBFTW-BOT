@@ -26,6 +26,7 @@ import { Guardian } from './features/moderation/guardian.js';
 import { ModerationService } from './features/moderation/moderation-service.js';
 import { OnboardingService } from './features/onboarding/onboarding-service.js';
 import { RoleMenuService } from './features/onboarding/role-menus.js';
+import { PresenceService } from './features/owner/presence-service.js';
 import { DataService } from './features/privacy/data-service.js';
 import { LockService } from './features/protection/lock-service.js';
 import { RecoveryService } from './features/protection/recovery-service.js';
@@ -129,6 +130,7 @@ async function createContext({ env, logger, db, client, requestShutdown }: Depen
       logger,
     ),
     access: new AccessControl(env.ownerIds),
+    presence: new PresenceService(client, db),
     registry: await CommandRegistry.load(),
     integrations,
     jellyfin: new JellyfinService(client, db, integrations, settings, policy, logger),
@@ -152,6 +154,7 @@ export class App {
   /** Restores state from the database. Runs before connecting, so no event finds the bot unprepared. */
   async prepare(): Promise<void> {
     await this.ctx.settings.loadKnown();
+    await this.ctx.presence.load();
     await this.ctx.observation.recoverFromLastRun();
   }
 
@@ -220,7 +223,7 @@ export class App {
   }
 
   private async listen(): Promise<void> {
-    const { client, errors, logger, observation } = this.ctx;
+    const { client, errors, logger, observation, presence } = this.ctx;
     const events = await loadDefinitions((file) => file.startsWith('events/'), isGatewayEvent);
     for (const event of events) {
       client.on(event.name, (...args) => {
@@ -235,7 +238,10 @@ export class App {
         .catch((error: unknown) => errors.report('interaction', error, interaction.guildId ?? undefined));
     });
     // A READY from the gateway means a new session. discord.js has no public event for it.
-    client.ws.on(GatewayDispatchEvents.Ready, () => observation.connectionRenewed());
+    client.ws.on(GatewayDispatchEvents.Ready, () => {
+      observation.connectionRenewed();
+      presence.apply();
+    });
     client.rest.on(RESTEvents.RateLimited, ({ route, method, timeToReset, global }) =>
       logger.warn({ route, method, timeToReset, global }, 'Waiting for a Discord rate limit'),
     );

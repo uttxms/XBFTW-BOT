@@ -1,8 +1,9 @@
 import { gatewayEvent } from '../core/event.js';
 
 export default [
-  gatewayEvent('clientReady', ({ logger, observation }, client) => {
+  gatewayEvent('clientReady', ({ logger, observation, presence }, client) => {
     logger.info({ user: client.user.tag, servers: client.guilds.cache.size }, 'Connected to Discord');
+    presence.apply();
     for (const guild of client.guilds.cache.values()) if (guild.available) observation.startWatching(guild);
   }),
   gatewayEvent('guildAvailable', ({ client, observation }, guild) => {
