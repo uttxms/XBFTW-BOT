@@ -232,6 +232,35 @@ model Heartbeat {
   @@map("heartbeat")
 }
 
+enum PresenceState {
+  ONLINE
+  IDLE
+  DND
+
+  @@map("presence_state")
+}
+
+enum PresenceActivity {
+  CUSTOM
+  PLAYING
+  WATCHING
+  LISTENING
+  COMPETING
+
+  @@map("presence_activity")
+}
+
+/// Single row with the status the owner gave the bot. Discord forgets it at every new connection.
+model BotPresence {
+  id       Int              @id @default(1)
+  state    PresenceState    @default(ONLINE)
+  activity PresenceActivity @default(CUSTOM)
+  /// Null shows no text, and then `activity` means nothing.
+  text     String?
+
+  @@map("bot_presence")
+}
+
 enum CaseType {
   WARN
   NOTE

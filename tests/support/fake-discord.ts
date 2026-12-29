@@ -193,6 +193,9 @@ export class FakeDiscord {
   /** Members who do not accept direct messages. */
   readonly closedDirectMessages = new Set<string>();
 
+  /** What the bot shows as its own status. A new session starts without one. */
+  botPresence: Json | null = null;
+
   private readonly posts = new Map<string, Post>();
   private readonly exchanges = new Map<string, Exchange>();
   private readonly refusals: Refusal[] = [];
@@ -444,6 +447,7 @@ export class FakeDiscord {
     if (op === 1) this.socket?.send(JSON.stringify({ op: 11 }));
     else if (op === 2) {
       this.seq = 0;
+      this.botPresence = (d.presence as Json | undefined) ?? null;
       this.emit('READY', {
         v: 10,
         user: user(BOT),
@@ -454,6 +458,8 @@ export class FakeDiscord {
       });
       this.emit('GUILD_CREATE', this.guild(GUILD));
       this.emit('GUILD_CREATE', this.guild(OTHER_GUILD));
+    } else if (op === 3) {
+      this.botPresence = d;
     } else if (op === 6) {
       if (this.resumable) this.emit('RESUMED', {});
       else this.socket?.send(JSON.stringify({ op: 9, d: false }));

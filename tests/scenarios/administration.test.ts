@@ -4,7 +4,7 @@ import { createLogger } from '../../src/core/logger.js';
 import { InstanceLock } from '../../src/core/instance-lock.js';
 import { TEST_DATABASE_URL } from '../support/database.js';
 import { ALICE, BOB, GENERAL, LOGS, LOUNGE, MOD, OWNER, STAFF_ROOM } from '../support/fake-discord.js';
-import { textOf, useWorld } from '../support/world.js';
+import { textOf, until, useWorld } from '../support/world.js';
 
 const world = useWorld();
 const DAY = 86_400_000;
@@ -191,6 +191,62 @@ describe('the bot owner', () => {
     await world.settle();
     const { text } = await world.as(OWNER).run('owner errors');
     expect(text).toMatch(/\*\*1×\*\* `command:slowmode`/);
+  });
+});
+
+describe("the bot's own status", () => {
+  const shown = (state: string, ...activities: object[]) =>
+    until(() => {
+      const { botPresence } = world.discord;
+      return (
+        botPresence?.status === state && JSON.stringify(botPresence.activities) === JSON.stringify(activities)
+      );
+    });
+  const watching = { type: 3, name: 'the server' };
+
+  it('changes what was given and keeps the rest', async () => {
+    const owner = world.as(OWNER);
+    const reply = await owner.run('owner set-status', { text: 'Ask me with /help' });
+    expect(reply.text).toContain('Ask me with /help');
+    expect(reply.isPrivate).toBe(true);
+    await shown('online', { type: 4, name: 'Custom Status', state: 'Ask me with /help' });
+
+    await owner.run('owner set-status', { state: 'DND' });
+    await shown('dnd', { type: 4, name: 'Custom Status', state: 'Ask me with /help' });
+
+    const changed = await owner.run('owner set-status', { text: 'the server', activity: 'WATCHING' });
+    expect(changed.text).toMatch(/Do Not Disturb\nWatching the server/);
+    await shown('dnd', watching);
+
+    expect((await owner.run('owner clear-status')).text).toContain('Online, no text');
+    await shown('online');
+  });
+
+  it('is the same after a restart, and after a connection that could not resume', async () => {
+    await world
+      .as(OWNER)
+      .run('owner set-status', { text: 'the server', activity: 'WATCHING', state: 'IDLE' });
+    await world.app.stop();
+    world.discord.botPresence = null;
+    await world.start();
+    await shown('idle', watching);
+
+    const lost = new Promise((resolve) => world.ctx.client.once('shardReconnecting', resolve));
+    world.discord.disconnect({ resumable: false });
+    await lost;
+    world.discord.botPresence = null;
+    await shown('idle', watching);
+  });
+
+  it('is only for the bot owner, and needs something to show', async () => {
+    const refused = await world.as(MOD).run('owner set-status', { text: 'hacked' });
+    expect(refused.text).toContain('Only the bot owner');
+    const owner = world.as(OWNER);
+    expect((await owner.run('owner set-status')).text).toContain('Give at least one option');
+    expect((await owner.run('owner set-status', { activity: 'PLAYING' })).text).toContain(
+      'There is no status text yet',
+    );
+    expect(await world.db.botPresence.count()).toBe(0);
   });
 });
 
