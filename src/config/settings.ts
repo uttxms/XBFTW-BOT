@@ -108,6 +108,12 @@ export const guildSettings = z.object({
       requireRoleSelection: z.boolean().default(false),
     })
     .prefault({}),
+  jellyfin: z
+    .object({
+      /** Where new films and episodes are announced. */
+      arrivalsChannelId: channel,
+    })
+    .prefault({}),
   privacy: z
     .object({
       noticeChannelId: channel,

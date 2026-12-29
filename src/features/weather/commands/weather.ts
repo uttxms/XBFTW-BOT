@@ -2,7 +2,7 @@ import { SlashCommandBuilder } from 'discord.js';
 import { slashCommand } from '../../../core/command.js';
 import { UserError } from '../../../core/errors.js';
 import { embed } from '../../../core/ui.js';
-import { IntegrationError } from '../../../services/integrations/http-client.js';
+import { ask } from '../../../services/integrations/http-client.js';
 
 export default slashCommand({
   category: 'general',
@@ -26,7 +26,7 @@ export default slashCommand({
   },
   async execute({ integrations: { weather } }, interaction) {
     const typed = interaction.options.getString('place', true);
-    try {
+    await ask('The weather service', async () => {
       // Suggestions read "Town, Region, Country". The search takes the town, and the rest picks the match.
       const places = await weather.findPlaces(typed.split(',')[0] ?? typed);
       const place = places.find(({ name }) => name === typed) ?? places[0];
@@ -49,15 +49,6 @@ export default slashCommand({
             .setFooter({ text: 'Weather data by Open-Meteo.com' }),
         ],
       });
-    } catch (error) {
-      if (
-        error instanceof IntegrationError &&
-        error.kind !== 'rejected' &&
-        error.kind !== 'invalid-response'
-      ) {
-        throw new UserError('The weather service is not answering right now. Try again in a minute.');
-      }
-      throw error;
-    }
+    });
   },
 });

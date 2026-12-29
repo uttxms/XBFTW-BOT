@@ -415,6 +415,41 @@ model ApiCacheEntry {
   @@map("api_cache")
 }
 
+/// The Jellyfin account of a Discord user, who proved to own it. Shared by all servers.
+model JellyfinLink {
+  userId     String         @id @map("user_id")
+  jellyfinId String         @unique @map("jellyfin_id")
+  name       String
+  linkedAt   DateTime       @default(now()) @map("linked_at") @db.Timestamptz(3)
+  /// The watch history is complete up to here.
+  syncedAt   DateTime?      @map("synced_at") @db.Timestamptz(3)
+  plays      JellyfinPlay[]
+
+  @@map("jellyfin_links")
+}
+
+/// Watch history copied from Jellystat, for linked people only.
+model JellyfinPlay {
+  id       String       @id
+  userId   String       @map("user_id")
+  link     JellyfinLink @relation(fields: [userId], references: [userId], onDelete: Cascade)
+  title    String
+  series   String?
+  seconds  Int
+  playedAt DateTime     @map("played_at") @db.Timestamptz(3)
+
+  @@index([userId, playedAt])
+  @@map("jellyfin_plays")
+}
+
+/// Films and episodes that are no longer news.
+model JellyfinItem {
+  id     String   @id
+  seenAt DateTime @default(now()) @map("seen_at") @db.Timestamptz(3)
+
+  @@map("jellyfin_items")
+}
+
 model ErrorRecord {
   id         Int      @id @default(autoincrement())
   source     String

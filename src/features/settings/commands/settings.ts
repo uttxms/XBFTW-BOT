@@ -1,10 +1,17 @@
-import { ChannelType, SlashCommandBuilder } from 'discord.js';
+import { ChannelType, SlashCommandBuilder, type Guild } from 'discord.js';
 import { LOG_CATEGORIES, QUIET_CATEGORIES, type LogCategory } from '../../../config/settings.js';
 import { slashCommand, subcommands } from '../../../core/command.js';
 import { UserError } from '../../../core/errors.js';
 import { isTimeZone } from '../../../core/time.js';
 import { embed, success } from '../../../core/ui.js';
 import { toggled } from '../../moderation/commands/automod.js';
+
+function assertCanPost(guild: Guild, channelId: string): void {
+  const channel = guild.channels.cache.get(channelId);
+  if (!channel?.permissionsFor(guild.client.user)?.has(['ViewChannel', 'SendMessages', 'EmbedLinks'])) {
+    throw new UserError(`I need to view, write and embed links in <#${channelId}>.`);
+  }
+}
 
 const categories = LOG_CATEGORIES.map((name) => ({ name, value: name }));
 const days = (count: number): string => (count === 0 ? 'forever' : `${count} days`);
@@ -114,6 +121,17 @@ export default slashCommand({
     )
     .addSubcommand((sub) =>
       sub
+        .setName('jellyfin-arrivals')
+        .setDescription('Choose where new films and episodes are announced')
+        .addChannelOption((option) =>
+          option
+            .setName('channel')
+            .setDescription('Leave out to stop announcing')
+            .addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement),
+        ),
+    )
+    .addSubcommand((sub) =>
+      sub
         .setName('direct-messages')
         .setDescription('Tell members by direct message when they are moderated')
         .addBooleanOption((option) =>
@@ -128,7 +146,9 @@ export default slashCommand({
   },
   execute: subcommands({
     async view({ settings }, interaction) {
-      const { timezone, logging, moderation, onboarding, privacy } = settings.get(interaction.guildId);
+      const { timezone, logging, moderation, onboarding, jellyfin, privacy } = settings.get(
+        interaction.guildId,
+      );
       const channel = (id: string | null) => (id ? `<#${id}>` : 'not set');
       const own = Object.entries(logging.channels).map(([name, id]) => `${name}: <#${id}>`);
       await interaction.editReply({
@@ -165,6 +185,7 @@ export default slashCommand({
               value: `Welcome: ${channel(onboarding.welcomeChannelId)}\nGoodbye: ${channel(onboarding.goodbyeChannelId)}\nVerification: ${onboarding.verification.enabled ? 'on' : 'off'}`,
               inline: true,
             },
+            { name: 'Jellyfin arrivals', value: channel(jellyfin.arrivalsChannelId), inline: true },
             {
               name: 'Privacy notice',
               value: channel(privacy.noticeChannelId),
@@ -177,16 +198,7 @@ export default slashCommand({
     async 'log-channel'({ settings }, interaction) {
       const category = interaction.options.getString('category') as LogCategory | null;
       const chosen = interaction.options.getChannel('channel');
-      if (chosen) {
-        const channel = interaction.guild.channels.cache.get(chosen.id);
-        if (
-          !channel
-            ?.permissionsFor(interaction.client.user)
-            ?.has(['ViewChannel', 'SendMessages', 'EmbedLinks'])
-        ) {
-          throw new UserError(`I need to view, write and embed links in <#${chosen.id}>.`);
-        }
-      }
+      if (chosen) assertCanPost(interaction.guild, chosen.id);
       await settings.update(
         interaction.guildId,
         interaction.user.id,
@@ -307,6 +319,31 @@ export default slashCommand({
       );
       await interaction.editReply({
         embeds: [success('Alert channel updated', channel ? `<#${channel.id}>` : 'The default log channel')],
+      });
+    },
+    async 'jellyfin-arrivals'({ integrations, settings }, interaction) {
+      const channel = interaction.options.getChannel('channel');
+      if (channel) {
+        if (!integrations.jellyfin) {
+          throw new UserError('Jellyfin is not set up. The bot owner has to add `JELLYFIN_URL`.');
+        }
+        assertCanPost(interaction.guild, channel.id);
+      }
+      await settings.update(
+        interaction.guildId,
+        interaction.user.id,
+        `Jellyfin arrivals: ${channel ? `<#${channel.id}>` : 'off'}`,
+        ({ jellyfin }) => {
+          jellyfin.arrivalsChannelId = channel?.id ?? null;
+        },
+      );
+      await interaction.editReply({
+        embeds: [
+          success(
+            channel ? 'New arrivals will be announced' : 'New arrivals are no longer announced',
+            channel ? `<#${channel.id}>` : undefined,
+          ),
+        ],
       });
     },
     async 'direct-messages'({ settings }, interaction) {

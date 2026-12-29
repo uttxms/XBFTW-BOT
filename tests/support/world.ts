@@ -41,7 +41,8 @@ export class World {
     return this.app.ctx;
   }
 
-  async start(): Promise<void> {
+  /** `extra` adds environment variables, for example those of connected services. */
+  async start(extra: Record<string, string> = {}): Promise<void> {
     const env = loadEnv({
       NODE_ENV: 'test',
       LOG_LEVEL: process.env.TEST_LOG_LEVEL ?? 'fatal',
@@ -50,6 +51,7 @@ export class World {
       AUTHORIZED_GUILD_IDS: GUILD,
       OWNER_IDS: OWNER,
       DATABASE_URL: TEST_DATABASE_URL,
+      ...extra,
     });
     const client = createClient(this.discord.clientOptions);
     this.app = await App.create({

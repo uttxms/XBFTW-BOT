@@ -64,12 +64,68 @@ Database migrations run by themselves at every start. Register the commands agai
 3. `/data post-notice channel:#rules` posts and pins what the bot records.
 4. `/owner config` shows whether a permission is missing.
 
-### Update and back up
+### Update
 
 ```bash
 git pull && docker compose up -d --build
-docker compose exec db pg_dump -U xbftw xbftw > backup.sql
+docker compose run --rm bot npm run deploy:prod   # only when commands changed
 ```
+
+### Backups
+
+The `backup` container writes a dump of the database to `./backups` every 6 hours, checks that it can be read back, and keeps the newest 12. Set `BACKUP_DIR` in `.env` to use another folder.
+
+These files are on the same computer as the database, so let a backup tool copy the folder somewhere else, for example [Backrest](https://github.com/garethgeorge/backrest) with Backblaze B2. The dumps contain message text and are not encrypted, so use a tool that encrypts. They are not compressed either, because restic then stores only what changed.
+
+```bash
+docker compose run --rm backup once               # make a backup now
+docker compose ps backup                          # "healthy" means the newest one is recent
+```
+
+To restore, stop the bot first. This replaces everything in the database:
+
+```bash
+docker compose stop bot backup
+docker compose exec -T db pg_restore -U xbftw -d xbftw --clean --if-exists --single-transaction < backups/xbftw-DATE.dump
+docker compose up -d
+```
+
+## Connect your own services
+
+Each of these is optional. Set the variables in `.env`, then run `docker compose up -d`. The addresses must be reachable from inside the containers, and `localhost` there means the container itself.
+
+### Gatus
+
+`GATUS_URL` turns on `/status`, which shows the services and their uptime but no link to the page. Service names become visible to everyone who can use the command. `GATUS_GROUPS=Media,Games` limits it to those groups. If Gatus asks for a login, `/status` cannot read it.
+
+Gatus itself should send the alerts, with its [Discord alerting](https://github.com/TwiN/gatus#configuring-discord-alerts). It can also notice when the bot or its backups stop. Add this to its configuration, and put the same token in `GATUS_TOKEN`:
+
+```yaml
+external-endpoints:
+  - name: bot
+    group: xbftw-bot
+    token: 'a long random token'
+    heartbeat:
+      interval: 15m # the bot checks in every 5 minutes
+    alerts:
+      - type: discord
+  - name: backup
+    group: xbftw-bot
+    token: 'a long random token'
+    heartbeat:
+      interval: 13h # a backup is made every 6 hours
+    alerts:
+      - type: discord
+```
+
+Keep both names and the group as they are, because the bot uses them.
+
+### Jellyfin and Jellystat
+
+- `JELLYFIN_URL` and `JELLYFIN_API_KEY` turn on `/nowplaying`, `/jellyfin link` and new arrivals. Choose the channel for arrivals with `/settings jellyfin-arrivals`. They are checked every 10 minutes, and what is in the library at the first check is not announced.
+- `JELLYSTAT_URL` and `JELLYSTAT_API_KEY` add watch time to `/leaderboard`, `/profile` and `/wrapped`. It is read every 15 minutes.
+
+Members link their account with `/jellyfin link` and approve it in Jellyfin with Quick Connect, so nobody can link an account that is not theirs. Quick Connect must be turned on in Jellyfin. The bot copies the watch history of linked members only, and `/jellyfin unlink` deletes it. People who are not linked appear in `/nowplaying` without a name.
 
 ## Intents and permissions
 
@@ -117,6 +173,10 @@ Administrator is not required. The bot cannot see private channels unless you gi
 /onboarding channels welcome:#hello goodbye:#hello
 /rolemenu create title:Games style:Dropdown list
 /weather place:Toronto
+/status uptime:Last 30 days
+/nowplaying
+/jellyfin link
+/wrapped member:@sam year:2026
 /owner health
 ```
 
@@ -140,6 +200,7 @@ Every command checks its permission in one place, even when a server's own setti
 | Presence                                    | Status and activities, with sessions per game                                                                                   |
 | Members                                     | Joins, leaves, nicknames, roles, timeouts, boosts                                                                               |
 | Server                                      | Channels, threads, roles, permissions, emoji, stickers, sounds, invites, webhooks, events, stages, AutoMod, and server settings |
+| Jellyfin, only for members who linked it    | Titles they watched, when and for how long                                                                                      |
 | Moderation, commands, onboarding, audit log | Cases, command usage, completion, and every audit log entry                                                                     |
 
 Direct messages, typing indicators, and servers outside `AUTHORIZED_GUILD_IDS` are never recorded.
@@ -155,6 +216,7 @@ Direct messages, typing indicators, and servers outside `AUTHORIZED_GUILD_IDS` a
 
 - Message text is stored for 90 days and events for 365 days. Change this with `/settings retention`. Daily totals stay until deleted.
 - `/settings content` turns text storage off, or excludes channels. `/settings recording` turns off whole categories.
+- Watch history from Jellyfin stays until the member uses `/jellyfin unlink` or an admin deletes it.
 - Admins delete data with `/data delete-member` and `/data delete-content`. Moderation cases stay.
 - Posts in a log channel are ordinary Discord messages. Retention and deletion do not reach them. `/settings content show-in-log-channel:False` keeps message text out of them.
 

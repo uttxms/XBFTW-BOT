@@ -10,6 +10,7 @@ export const METRICS = {
   messages: 'Messages',
   voice: 'Voice time',
   games: 'Game time',
+  watching: 'Watch time on Jellyfin',
   online: 'Online time',
   reactions: 'Reactions given',
   streak: 'Current streak',
@@ -50,12 +51,15 @@ export class StatsService {
   }
 
   async coverage(guildId: string, period: Period): Promise<Coverage> {
-    const from = this.startsAt(guildId, period);
+    return this.coverageBetween(guildId, this.startsAt(guildId, period), new Date());
+  }
+
+  private async coverageBetween(guildId: string, from: Date, to: Date): Promise<Coverage> {
     const [guild, [gap]] = await Promise.all([
       this.db.guild.findUniqueOrThrow({ where: { id: guildId }, select: { observingSince: true } }),
       this.db.$queryRaw<Array<{ seconds: number }>>`
-        SELECT COALESCE(SUM(EXTRACT(EPOCH FROM ended_at - GREATEST(started_at, ${from}))), 0)::float8 AS seconds
-        FROM observation_gaps WHERE guild_id = ${guildId} AND ended_at > ${from}`,
+        SELECT COALESCE(SUM(EXTRACT(EPOCH FROM LEAST(ended_at, ${to}) - GREATEST(started_at, ${from}))), 0)::float8 AS seconds
+        FROM observation_gaps WHERE guild_id = ${guildId} AND ended_at > ${from} AND started_at < ${to}`,
     ]);
     return { observingSince: guild.observingSince, missedSeconds: Math.round(gap?.seconds ?? 0) };
   }
@@ -95,6 +99,66 @@ export class StatsService {
     return rows.map(({ game, _sum }) => ({ game, seconds: _sum.seconds ?? 0 }));
   }
 
+  /** Null for members who did not link a Jellyfin account. */
+  async watchSeconds(guildId: string, userId: string, period: Period): Promise<number | null> {
+    const linked = await this.db.jellyfinLink.findUnique({ where: { userId }, select: { userId: true } });
+    if (!linked) return null;
+    const { _sum } = await this.db.jellyfinPlay.aggregate({
+      where: { userId, playedAt: { gte: this.startsAt(guildId, period) } },
+      _sum: { seconds: true },
+    });
+    return _sum.seconds ?? 0;
+  }
+
+  /** Everything about one member in one calendar year of the server's time zone. */
+  async year(guildId: string, userId: string, year: number) {
+    const { timezone } = this.settings.get(guildId);
+    const day = { gte: new Date(`${year}-01-01T00:00:00Z`), lt: new Date(`${year + 1}-01-01T00:00:00Z`) };
+    const from = new Date(startOfDay(`${year}-01-01`, timezone));
+    const to = new Date(startOfDay(`${year + 1}-01-01`, timezone));
+    const active = { guildId, userId, day, OR: [{ messages: { gt: 0 } }, { voiceSeconds: { gt: 0 } }] };
+    const [totals, busiest, games, watched, watchTime, coverage] = await Promise.all([
+      this.db.dailyUserStat.aggregate({
+        where: active,
+        _sum: { messages: true, voiceSeconds: true },
+        _count: true,
+      }),
+      this.db.dailyUserStat.findFirst({
+        where: { guildId, userId, day, messages: { gt: 0 } },
+        orderBy: [{ messages: 'desc' }, { day: 'asc' }],
+      }),
+      this.db.dailyGameStat.groupBy({
+        by: ['game'],
+        where: { guildId, userId, day, seconds: { gt: 0 } },
+        _sum: { seconds: true },
+        orderBy: { _sum: { seconds: 'desc' } },
+        take: 5,
+      }),
+      // Episodes count towards their series.
+      this.db.$queryRaw<Array<{ name: string; seconds: number }>>`
+        SELECT COALESCE(series, title) AS name, SUM(seconds)::float8 AS seconds FROM jellyfin_plays
+        WHERE user_id = ${userId} AND played_at >= ${from} AND played_at < ${to}
+        GROUP BY 1 HAVING SUM(seconds) > 0 ORDER BY 2 DESC, 1 LIMIT 5`,
+      this.db.jellyfinPlay.aggregate({
+        where: { userId, playedAt: { gte: from, lt: to } },
+        _sum: { seconds: true },
+      }),
+      this.coverageBetween(guildId, from, to),
+    ]);
+    return {
+      totals: {
+        messages: totals._sum.messages ?? 0,
+        voiceSeconds: totals._sum.voiceSeconds ?? 0,
+        activeDays: totals._count,
+      },
+      busiest: busiest && { day: busiest.day.toISOString().slice(0, 10), messages: busiest.messages },
+      games: games.map(({ game, _sum }) => ({ name: game, seconds: _sum.seconds ?? 0 })),
+      watched,
+      watchedSeconds: watchTime._sum.seconds ?? 0,
+      coverage,
+    };
+  }
+
   async topChannels(guildId: string, period: Period, limit: number) {
     const rows = await this.db.dailyChannelStat.groupBy({
       by: ['channelId'],
@@ -131,6 +195,11 @@ export class StatsService {
           return Prisma.sql`WITH ranking AS (
             SELECT user_id, SUM(seconds)::float8 AS value FROM daily_game_stats
             WHERE guild_id = ${guildId} AND day >= ${from}::date GROUP BY user_id)`;
+        case 'watching':
+          return Prisma.sql`WITH ranking AS (
+            SELECT p.user_id, SUM(p.seconds)::float8 AS value FROM jellyfin_plays p
+            JOIN members m ON m.user_id = p.user_id AND m.guild_id = ${guildId} AND m.left_at IS NULL
+            WHERE p.played_at >= ${this.startsAt(guildId, period)} GROUP BY p.user_id)`;
         case 'streak':
           return Prisma.sql`${this.streakQuery(guildId)}, ranking AS (
             SELECT user_id, current::float8 AS value FROM streaks)`;
