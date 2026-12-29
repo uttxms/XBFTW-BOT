@@ -17,6 +17,7 @@ import { MemberDirectory } from './features/analytics/member-directory.js';
 import { ObservationService } from './features/analytics/observation.js';
 import { SessionTracker } from './features/analytics/session-tracker.js';
 import { StatsService } from './features/analytics/stats-service.js';
+import { BirthdayService } from './features/birthdays/birthday-service.js';
 import { JellyfinService } from './features/jellyfin/jellyfin-service.js';
 import { EventLog } from './features/logging/event-log.js';
 import { LogPublisher } from './features/logging/log-publisher.js';
@@ -107,6 +108,7 @@ async function createContext({ env, logger, db, client, requestShutdown }: Depen
     buffers,
     sessions,
     publisher,
+    birthdays: new BirthdayService(client, db, settings, policy, logger),
     cases,
     moderation,
     snapshots,
@@ -159,8 +161,19 @@ export class App {
   }
 
   startJobs(): void {
-    const { observation, moderation, data, snapshots, client, policy, env, db, jellyfin, integrations } =
-      this.ctx;
+    const {
+      observation,
+      moderation,
+      birthdays,
+      data,
+      snapshots,
+      client,
+      policy,
+      env,
+      db,
+      jellyfin,
+      integrations,
+    } = this.ctx;
     this.jobs.every('session checkpoint', MINUTE, () => observation.checkpoint());
     this.jobs.every('heartbeat', 30 * SECOND, async () => {
       await observation.beat();
@@ -171,6 +184,7 @@ export class App {
       }
     });
     this.jobs.every('expired bans', 30 * SECOND, () => moderation.liftExpiredBans());
+    this.jobs.every('birthdays', 5 * MINUTE, () => birthdays.announce());
     this.jobs.every('retention', 60 * MINUTE, () => data.applyRetention());
     this.jobs.every('channel snapshots', 6 * 60 * MINUTE, async () => {
       for (const guild of client.guilds.cache.values()) {

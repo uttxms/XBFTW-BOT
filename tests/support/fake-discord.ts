@@ -236,6 +236,11 @@ export class FakeDiscord {
     this.refusals.push({ method, path, code });
   }
 
+  /** Ends every refusal. */
+  allowAll(): void {
+    this.refusals.length = 0;
+  }
+
   async close(): Promise<void> {
     for (const socket of this.server.clients) socket.terminate();
     await new Promise((resolve) => this.server.close(resolve));

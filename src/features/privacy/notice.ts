@@ -26,6 +26,7 @@ export function privacyNotice({ logging }: GuildSettings) {
       : []),
     '**Membership and moderation**: joins, roles, nicknames, and actions by moderators.',
     '**Jellyfin**: what you watch and for how long, but only if you use `/jellyfin link`.',
+    '**Birthdays**: the day and month, if you or an admin saved yours with `/birthday set`.',
     ...(records('commands') ? ['**Commands** you use with this bot.'] : []),
   ];
   const excluded = logging.contentExclusions.map((id) => `<#${id}>`).join(' ');

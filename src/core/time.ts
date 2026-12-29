@@ -44,6 +44,11 @@ export function dayKey(at: number, timeZone: string): string {
   return new Date(wallClock(at, timeZone)).toISOString().slice(0, 10);
 }
 
+/** Hour on the clock in a zone, from 0 to 23. */
+export function hourOf(at: number, timeZone: string): number {
+  return new Date(wallClock(at, timeZone)).getUTCHours();
+}
+
 export function addDays(day: string, count: number): string {
   return new Date(Date.parse(`${day}T00:00:00Z`) + count * DAY_MS).toISOString().slice(0, 10);
 }
