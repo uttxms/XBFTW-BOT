@@ -37,10 +37,11 @@ const formatValue = (metric: Metric, value: number): string => {
 };
 
 export async function renderProfile({ db, stats }: AppContext, guildId: string, user: User, period: Period) {
-  const [totals, games, streak, member, coverage] = await Promise.all([
+  const [totals, games, streak, watched, member, coverage] = await Promise.all([
     stats.memberTotals(guildId, user.id, period),
     stats.topGames(guildId, period, 5, user.id),
     stats.streak(guildId, user.id),
+    stats.watchSeconds(guildId, user.id, period),
     db.member.findUnique({ where: { guildId_userId: { guildId, userId: user.id } } }),
     stats.coverage(guildId, period),
   ]);
@@ -92,6 +93,9 @@ export async function renderProfile({ db, stats }: AppContext, guildId: string, 
       value: games.map(({ game, seconds }) => `${game}: **${formatDuration(seconds)}**`).join('\n'),
     });
   }
+  if (watched !== null) {
+    view.addFields({ name: 'Jellyfin', value: `**${formatDuration(watched)}** watched` });
+  }
   return { embeds: [view], components: [periodMenu(`profile:${user.id}`, period)] };
 }
 
@@ -112,7 +116,12 @@ export async function renderLeaderboard(
       `**${page * PAGE_SIZE + index + 1}.** <@${userId}>: ${formatValue(metric, value)}`,
   );
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-  const note = metric === 'tenure' ? '-# From the join dates Discord reports.' : coverageNote(coverage);
+  const note =
+    metric === 'tenure'
+      ? '-# From the join dates Discord reports.'
+      : metric === 'watching'
+        ? '-# From Jellystat, for members who used `/jellyfin link`.'
+        : coverageNote(coverage);
   const view = embed(
     'info',
     timeless ? METRICS[metric] : `${METRICS[metric]}: ${PERIODS[period].toLowerCase()}`,

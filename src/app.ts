@@ -17,6 +17,7 @@ import { MemberDirectory } from './features/analytics/member-directory.js';
 import { ObservationService } from './features/analytics/observation.js';
 import { SessionTracker } from './features/analytics/session-tracker.js';
 import { StatsService } from './features/analytics/stats-service.js';
+import { JellyfinService } from './features/jellyfin/jellyfin-service.js';
 import { EventLog } from './features/logging/event-log.js';
 import { LogPublisher } from './features/logging/log-publisher.js';
 import { MessageArchive } from './features/logging/message-archive.js';
@@ -30,6 +31,7 @@ import { LockService } from './features/protection/lock-service.js';
 import { RecoveryService } from './features/protection/recovery-service.js';
 import { SnapshotService } from './features/protection/snapshots.js';
 import { EventPipeline } from './pipeline/pipeline.js';
+import { IntegrationError } from './services/integrations/http-client.js';
 import { createIntegrations } from './services/integrations/index.js';
 import { PrivacyPolicy } from './services/privacy-policy.js';
 import { SettingsService } from './services/settings.js';
@@ -74,6 +76,7 @@ async function createContext({ env, logger, db, client, requestShutdown }: Depen
   const recovery = new RecoveryService(db, snapshots, locks, moderation, settings, logger);
   const onboarding = new OnboardingService(client, db, settings, pipeline, errors);
   const stats = new StatsService(db, settings);
+  const integrations = createIntegrations(env, db, logger);
   const buffers = [archive.buffer, eventLog.buffer, activityBuffer];
 
   // Recorders come first. They only queue, so what happened is noted before anything acts on it.
@@ -127,7 +130,8 @@ async function createContext({ env, logger, db, client, requestShutdown }: Depen
     ),
     access: new AccessControl(env.ownerIds),
     registry: await CommandRegistry.load(),
-    integrations: createIntegrations(env, db, logger),
+    integrations,
+    jellyfin: new JellyfinService(client, db, integrations, settings, policy, logger),
   };
 }
 
@@ -152,7 +156,8 @@ export class App {
   }
 
   startJobs(): void {
-    const { observation, moderation, data, snapshots, client, policy, env, db } = this.ctx;
+    const { observation, moderation, data, snapshots, client, policy, env, db, jellyfin, integrations } =
+      this.ctx;
     this.jobs.every('session checkpoint', MINUTE, () => observation.checkpoint());
     this.jobs.every('heartbeat', 30 * SECOND, async () => {
       await observation.beat();
@@ -168,6 +173,31 @@ export class App {
       for (const guild of client.guilds.cache.values()) {
         if (guild.available && policy.isAuthorized(guild.id)) await snapshots.take(guild, 'SCHEDULED', null);
       }
+    });
+    if (integrations.gatus?.checksIn) {
+      this.jobs.every('Gatus check-in', 5 * MINUTE, () => this.checkIn());
+    }
+    if (integrations.jellystat) {
+      this.jobs.every('watch history', 15 * MINUTE, () => this.tolerate(jellyfin.syncAll()));
+    }
+    if (integrations.jellyfin) {
+      this.jobs.every('Jellyfin arrivals', 10 * MINUTE, () => this.tolerate(jellyfin.announceArrivals()));
+    }
+  }
+
+  /** Tells Gatus that the bot works, which takes Discord and the database. */
+  async checkIn(): Promise<void> {
+    const { client, db, integrations } = this.ctx;
+    if (!client.isReady()) return;
+    await db.$queryRaw`SELECT 1`;
+    if (integrations.gatus) await this.tolerate(integrations.gatus.checkIn());
+  }
+
+  /** Home servers restart. The next run catches up, so an outage is not an error of the bot. */
+  private async tolerate(work: Promise<void>): Promise<void> {
+    await work.catch((err: unknown) => {
+      if (!(err instanceof IntegrationError)) throw err;
+      this.ctx.logger.warn({ err }, 'A connected service did not answer');
     });
   }
 

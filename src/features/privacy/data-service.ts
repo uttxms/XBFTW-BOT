@@ -21,7 +21,8 @@ export class DataService {
 
   /**
    * Deletes what is stored about a member's activity. Moderation cases stay, because a server needs its
-   * safety record. Membership rows of current members stay as well.
+   * safety record. Membership rows of current members stay as well. A Jellyfin link belongs to the person, not
+   * to one server, so it ends everywhere.
    */
   async deleteMember(guildId: string, userId: string, actorId: string): Promise<number> {
     this.sessions.forget(guildId, userId);
@@ -39,6 +40,8 @@ export class DataService {
       this.db.activitySession.deleteMany({ where: { guildId, userId } }),
       this.db.dailyUserStat.deleteMany({ where: { guildId, userId } }),
       this.db.dailyGameStat.deleteMany({ where: { guildId, userId } }),
+      this.db.jellyfinPlay.deleteMany({ where: { userId } }),
+      this.db.jellyfinLink.deleteMany({ where: { userId } }),
       this.db.member.deleteMany({ where: { guildId, userId, leftAt: { not: null } } }),
     ]);
     const deleted = results.reduce((sum, { count }) => sum + count, 0);

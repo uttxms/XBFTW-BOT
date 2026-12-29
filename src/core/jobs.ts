@@ -19,9 +19,17 @@ export class JobRunner {
     );
   }
 
-  /** Stops new runs and waits for the current ones. */
-  async stop(): Promise<void> {
+  /**
+   * Stops new runs and waits a limited time for the current ones. A job that waits for a slow service must
+   * not use up the time that is left to save what is in memory.
+   */
+  async stop(timeoutMs = 5_000): Promise<void> {
     this.timers.forEach(clearInterval);
-    await Promise.all(this.running.values());
+    let timer: NodeJS.Timeout | undefined;
+    await Promise.race([
+      Promise.all(this.running.values()),
+      new Promise((resolve) => (timer = setTimeout(resolve, timeoutMs))),
+    ]);
+    clearTimeout(timer);
   }
 }

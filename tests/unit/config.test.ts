@@ -27,6 +27,22 @@ describe('environment', () => {
   });
 });
 
+describe('connected services', () => {
+  it('are off when their variables are empty', () => {
+    const env = loadEnv({ ...valid, GATUS_URL: '', JELLYFIN_URL: '', JELLYFIN_API_KEY: ' ' });
+    expect([env.gatus, env.jellyfin, env.jellystat]).toEqual([undefined, undefined, undefined]);
+  });
+
+  it('need an address and a key, except that Gatus can be read without one', () => {
+    expect(loadEnv({ ...valid, GATUS_URL: 'https://status.test' }).gatus).toMatchObject({ groups: [] });
+    expect(() => loadEnv({ ...valid, JELLYFIN_URL: 'http://jellyfin:8096' })).toThrow(
+      'JELLYFIN_API_KEY: is missing',
+    );
+    expect(() => loadEnv({ ...valid, GATUS_TOKEN: 'x' })).toThrow('GATUS_URL: is missing');
+    expect(() => loadEnv({ ...valid, GATUS_URL: 'status.test' })).toThrow('GATUS_URL: must be');
+  });
+});
+
 describe('server settings', () => {
   it('fills in settings that were added after a server was stored', () => {
     expect(guildSettings.parse({ timezone: 'Europe/Paris' }).moderation.antiSpam.maxMessages).toBe(7);

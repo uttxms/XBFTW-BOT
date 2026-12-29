@@ -35,5 +35,36 @@ services:
         max-size: 10m
         max-file: '5'
 
+  # Writes database dumps to a folder on this computer. See "Backups" in the README.
+  backup:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    init: true
+    depends_on:
+      db:
+        condition: service_healthy
+    entrypoint: ['/bin/sh', '/backup.sh']
+    environment:
+      PGHOST: db
+      PGUSER: xbftw
+      PGDATABASE: xbftw
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      GATUS_URL: ${GATUS_URL:-}
+      GATUS_TOKEN: ${GATUS_TOKEN:-}
+    volumes:
+      - ./docker/backup.sh:/backup.sh:ro
+      - ${BACKUP_DIR:-./backups}:/backups
+    healthcheck:
+      # Unhealthy when no backup was made for 13 hours, which is two in a row.
+      test: ['CMD-SHELL', 'test -n "$$(find /backups -name "xbftw-*.dump" -mmin -780)"']
+      interval: 5m
+      timeout: 10s
+      start_period: 2m
+    logging:
+      driver: json-file
+      options:
+        max-size: 1m
+        max-file: '2'
+
 volumes:
   db-data:
