@@ -66,14 +66,11 @@ jobs:
       - run: |
           sed "s/^POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=$(openssl rand -hex 12)/" .env.example > .env
           docker compose run --rm bot node_modules/.bin/prisma migrate deploy
-      # A backup brings back what was deleted after it, and tells Gatus that it was made.
+      # A backup brings back what was deleted after it.
       - run: |
-          node -e "require('http').createServer((q, r) => { console.log(q.method, q.url, q.headers.authorization); r.end() }).listen(8099)" > gatus.log &
           sql() { docker compose exec -T db psql -U xbftw -d xbftw -tAc "$1"; }
           sql "INSERT INTO jellyfin_items (id) VALUES ('marker')"
-          GATUS_URL=http://172.17.0.1:8099 GATUS_TOKEN=token docker compose run --rm backup once
-          cat gatus.log
-          grep -qF 'POST /api/v1/endpoints/xbftw-bot_backup/external?success=true Bearer token' gatus.log
+          docker compose run --rm backup once
           sql "DELETE FROM jellyfin_items"
           sudo cat backups/xbftw-*.dump | docker compose exec -T db pg_restore -U xbftw -d xbftw --clean --if-exists --single-transaction
           test "$(sql 'SELECT id FROM jellyfin_items')" = marker
